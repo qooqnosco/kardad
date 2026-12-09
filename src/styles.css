@@ -324,3 +324,55 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .form-actions button { flex: 1; justify-content: center; }
 }
 
+/* Expert questions and documented answers */
+.question-section { margin-top: 28px; padding-top: 22px; border-top: 1px solid #edf0f3; }
+.question-section-heading { margin-bottom: 15px; }
+.question-count { color: #7d8a98; background: #f2f5f7; border-radius: 20px; padding: 5px 10px; font-size: 9px; white-space: nowrap; }
+.question-create-form, .answer-form {
+  margin: 15px 0;
+  padding: 15px;
+  border: 1px solid #e8edf1;
+  border-radius: 10px;
+  background: #fbfcfd;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.question-create-form label, .answer-form label { color: #536174; font-size: 10px; font-weight: 700; }
+.question-create-form textarea, .answer-form textarea {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+  border: 1px solid #dfe5eb;
+  border-radius: 8px;
+  padding: 10px 11px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.9;
+  color: #35475a;
+  background: #fff;
+  outline: none;
+}
+.question-create-form textarea:focus, .answer-form textarea:focus {
+  border-color: #6b98b7;
+  box-shadow: 0 0 0 3px #245b8312;
+}
+.question-create-form .form-actions, .answer-form .form-actions { margin-top: 2px; }
+.question-empty { padding: 25px 12px; color: #8c97a4; text-align: center; font-size: 10px; }
+.question-list { display: flex; flex-direction: column; gap: 12px; margin-top: 13px; }
+.question-card { border: 1px solid #e7edf1; background: #fff; border-radius: 10px; padding: 15px; }
+.question-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.question-card-heading strong { color: #3d4e61; font-size: 11px; }
+.question-status { border-radius: 20px; background: #fbf5e9; color: #92713a; padding: 4px 9px; font-size: 9px; white-space: nowrap; }
+.question-answered { background: #edf6ef; color: #447653; }
+.question-not_applicable { background: #f1f3f5; color: #647184; }
+.question-text { margin: 12px 0; color: #506073; font-size: 11px; line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.response-panel { border-right: 3px solid #9ab6ca; border-radius: 4px; background: #f7fafc; padding: 10px 12px; }
+.response-panel > span { color: #718398; font-size: 9px; font-weight: 700; }
+.response-panel p { margin: 7px 0 0; color: #44576a; font-size: 10px; line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-form { margin-top: 13px; background: #fcfcfd; }
+@media (max-width: 720px) {
+  .question-card { padding: 12px; }
+  .question-create-form, .answer-form { padding: 12px; }
+}
+
