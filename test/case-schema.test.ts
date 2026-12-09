@@ -23,4 +23,27 @@ describe("case input date validation", () => {
       expect(result.success).toBe(false);
     },
   );
+
+  it("rejects a response deadline earlier than the appointment date", () => {
+    const result = createCaseSchema.safeParse({
+      caseNumber: "1405/124",
+      authorityName: "شعبه اول",
+      appointmentDate: "2026-05-12",
+      dueDate: "2026-05-11",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path.includes("dueDate"))).toBe(true);
+    }
+  });
+
+  it("accepts a response deadline on the same day as the appointment", () => {
+    const result = createCaseSchema.safeParse({
+      caseNumber: "1405/125",
+      authorityName: "شعبه اول",
+      appointmentDate: "2026-05-12",
+      dueDate: "2026-05-12",
+    });
+    expect(result.success).toBe(true);
+  });
 });
