@@ -4,14 +4,16 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:ui\"",
     "cf-typegen": "wrangler types",
     "typecheck": "wrangler types && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply kardad-db --local",
     "db:remote": "wrangler d1 migrations apply kardad-db --remote",
     "test": "vitest run",
-    "build": "vite build"
+    "build": "vite build",
+    "dev:api": "wrangler dev",
+    "dev:ui": "vite --host 0.0.0.0"
   },
   "dependencies": {
     "hono": "^4.13.24",
@@ -27,6 +29,7 @@
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "@vitejs/plugin-react": "^5.0.4",
-    "vite": "^7.2.2"
+    "vite": "^7.2.2",
+    "concurrently": "^9.2.1"
   }
 }
