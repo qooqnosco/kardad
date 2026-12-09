@@ -296,13 +296,11 @@ function LoginScreen({
 }
 
 function InvitationScreen({
-  token,
   onAccept,
   onBack,
   busy,
   error,
 }: {
-  token: string;
   onAccept: (password: string) => Promise<void>;
   onBack: () => void;
   busy: boolean;
@@ -986,7 +984,6 @@ function App() {
   if (inviteToken) {
     return (
       <InvitationScreen
-        token={inviteToken}
         onAccept={handleAcceptInvitation}
         onBack={() => { setInviteToken(null); setInviteError(""); }}
         busy={isAcceptingInvite}
