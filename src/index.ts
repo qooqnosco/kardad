@@ -236,7 +236,7 @@ app.post("/api/auth/bootstrap/salt", async (c) => {
   catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
   const parsed = z.object({
     email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
-    mobile: z.string().trim().regex(/^\\+?[0-9]{8,20}$/).optional(),
+    mobile: z.string().trim().regex(/^\+?[0-9]{8,20}$/).optional(),
   }).strict().refine((value) => Boolean(value.email || value.mobile)).safeParse(body);
   if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
   const identifier = parsed.data.email || parsed.data.mobile!;
