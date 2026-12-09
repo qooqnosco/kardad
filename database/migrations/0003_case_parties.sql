@@ -1,6 +1,4 @@
 -- Keep legal case parties distinct from worker and employer records.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS case_parties (
   id TEXT PRIMARY KEY,
   case_id TEXT NOT NULL REFERENCES expert_cases(id),
