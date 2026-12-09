@@ -34,11 +34,50 @@ export const createCaseSchema = z.object({
   { path: ["dueDate"], message: "Due date must not precede the appointment date." },
 );
 
+export const createQuestionSchema = z.object({
+  questionText: z.string().trim().min(5).max(5000),
+}).strict();
+
+export const respondQuestionSchema = z.object({
+  responseText: z.string().trim().min(1).max(10000),
+}).strict();
+
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
   const result = await db.prepare(
     "SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
   ).bind(userId).all<{ code: string }>();
   return new Set((result.results ?? []).map((row) => row.code));
+}
+
+async function getCaseAccess(
+  db: D1Database,
+  userId: string,
+  isAdmin: boolean,
+  caseId: string,
+): Promise<{ status: string; canRead: boolean; canWrite: boolean } | null> {
+  const row = await db.prepare(
+    `SELECT ec.status,
+            EXISTS (
+              SELECT 1 FROM case_assignments ca
+              WHERE ca.case_id = ec.id AND ca.user_id = ? AND ca.revoked_at IS NULL
+            ) AS has_assignment,
+            EXISTS (
+              SELECT 1 FROM case_assignments ca
+              WHERE ca.case_id = ec.id AND ca.user_id = ? AND ca.revoked_at IS NULL
+                AND ca.assignment_role IN ('LEAD_EXPERT', 'CONTRIBUTOR')
+            ) AS can_write
+     FROM expert_cases ec WHERE ec.id = ? LIMIT 1`,
+  ).bind(userId, userId, caseId).first<{
+    status: string;
+    has_assignment: number;
+    can_write: number;
+  }>();
+  if (!row) return null;
+  return {
+    status: row.status,
+    canRead: isAdmin || Boolean(row.has_assignment),
+    canWrite: isAdmin || Boolean(row.can_write),
+  };
 }
 
 
@@ -377,6 +416,127 @@ app.get("/api/cases/:caseId", async (c) => {
   if (!record) return c.json({ error: "CASE_NOT_FOUND" }, 404);
   return c.json({ case: record });
 });
+
+app.get("/api/cases/:caseId/questions", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  const caseId = c.req.param("caseId");
+  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+
+  const result = await c.env.DB.prepare(
+    `SELECT id, case_id, question_text, response_text, sort_order, status, created_at
+     FROM case_questions WHERE case_id = ? ORDER BY sort_order ASC, created_at ASC`,
+  ).bind(caseId).all();
+  return c.json({ questions: result.results ?? [], canWrite: access.canWrite });
+});
+
+app.post("/api/cases/:caseId/questions", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  const caseId = c.req.param("caseId");
+  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  if (!access) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+  if (!access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+  if (!access.canWrite) return c.json({ error: "FORBIDDEN" }, 403);
+  if (access.status === "FINALIZED" || access.status === "CLOSED") {
+    return c.json({ error: "CASE_READ_ONLY" }, 409);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = createQuestionSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const sort = await c.env.DB.prepare(
+    "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order FROM case_questions WHERE case_id = ?",
+  ).bind(caseId).first<{ next_order: number }>();
+  const questionId = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO case_questions (id, case_id, question_text, response_text, sort_order, status, created_at) VALUES (?, ?, ?, NULL, ?, 'OPEN', ?)",
+      ).bind(questionId, caseId, parsed.data.questionText, sort?.next_order ?? 1, now),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_QUESTION_CREATED', 'CASE_QUESTION', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        questionId,
+        JSON.stringify({ caseId, textLength: parsed.data.questionText.length }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "QUESTION_CREATION_FAILED" }, 409);
+  }
+
+  return c.json({ questionId, status: "OPEN" }, 201);
+});
+
+app.put("/api/cases/:caseId/questions/:questionId/response", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  const caseId = c.req.param("caseId");
+  const questionId = c.req.param("questionId");
+  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+  if (!access.canWrite) return c.json({ error: "FORBIDDEN" }, 403);
+  if (access.status === "FINALIZED" || access.status === "CLOSED") {
+    return c.json({ error: "CASE_READ_ONLY" }, 409);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = respondQuestionSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM case_questions WHERE id = ? AND case_id = ? LIMIT 1",
+  ).bind(questionId, caseId).first<{ id: string }>();
+  if (!existing) return c.json({ error: "QUESTION_NOT_FOUND" }, 404);
+
+  const now = new Date().toISOString();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE case_questions SET response_text = ?, status = 'ANSWERED' WHERE id = ? AND case_id = ?",
+      ).bind(parsed.data.responseText, questionId, caseId),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_QUESTION_ANSWERED', 'CASE_QUESTION', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        questionId,
+        JSON.stringify({ caseId, responseLength: parsed.data.responseText.length }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "QUESTION_RESPONSE_FAILED" }, 409);
+  }
+
+  return c.json({ questionId, status: "ANSWERED", updatedAt: now });
+});
+
 app.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
 
 app.onError((error, c) => {
