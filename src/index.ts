@@ -142,6 +142,9 @@ app.post("/api/auth/bootstrap", async (c) => {
       c.env.DB.prepare(
         "INSERT INTO user_roles (user_id, role_id, granted_at) SELECT ?, id, ? FROM roles WHERE code = 'SYSTEM_ADMIN'",
       ).bind(userId, now),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'AUTH_BOOTSTRAP', 'USER', ?, ?, ?, ?)",
+      ).bind(crypto.randomUUID(), userId, userId, JSON.stringify({ role: "SYSTEM_ADMIN" }), c.get("requestId"), now),
     ]);
   } catch {
     return c.json({ error: "BOOTSTRAP_ALREADY_USED_OR_CONFLICT" }, 409);
@@ -198,6 +201,9 @@ app.post("/api/auth/login", async (c) => {
 
   await clearLoginFailures(c.env.DB, limit.key);
   const token = await createSession(c.env.DB, user.id, c.req.raw);
+  await c.env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'AUTH_LOGIN', 'USER', ?, ?, ?, ?)",
+  ).bind(crypto.randomUUID(), user.id, user.id, JSON.stringify({ method: "password" }), c.get("requestId"), new Date().toISOString()).run();
   c.header("Set-Cookie", sessionCookie(token));
   return c.json({
     user: {
@@ -227,7 +233,13 @@ app.get("/api/auth/me", async (c) => {
 });
 
 app.post("/api/auth/logout", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
   await revokeSession(c.env.DB, c.req.raw);
+  if (user) {
+    await c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'AUTH_LOGOUT', 'USER', ?, ?, ?, ?)",
+    ).bind(crypto.randomUUID(), user.id, user.id, JSON.stringify({ method: "session" }), c.get("requestId"), new Date().toISOString()).run();
+  }
   c.header("Set-Cookie", expiredSessionCookie());
   return c.json({ success: true });
 });
