@@ -57,7 +57,7 @@ export async function hashPassword(password: string): Promise<string> {
   return `pbkdf2-sha256$${PASSWORD_ITERATIONS}$${toBase64Url(salt)}$${digest}`;
 }
 
-async function verifyPassword(password: string, stored: string | null): Promise<boolean> {
+export async function verifyStoredPassword(password: string, stored: string | null): Promise<boolean> {
   if (!stored) {
     await derivePassword(password, DUMMY_SALT, PASSWORD_ITERATIONS);
     return false;
