@@ -9,8 +9,11 @@ function toBase64Url(bytes) {
   return Buffer.from(bytes).toString("base64url");
 }
 
-async function derivePasswordMaterial(password) {
-  const salt = webcrypto.getRandomValues(new Uint8Array(16));
+async function derivePasswordMaterial(password, existingSalt) {
+  const salt = existingSalt
+    ? Buffer.from(existingSalt, "base64url")
+    : webcrypto.getRandomValues(new Uint8Array(16));
+  if (salt.length !== 16) throw new Error("نمک احراز هویت معتبر نیست.");
   const key = await webcrypto.subtle.importKey(
     "raw",
     encoder.encode(password.normalize("NFKC")),
@@ -112,7 +115,24 @@ async function main() {
   const confirmPassword = await askHidden("تکرار گذرواژه (بدون نمایش): ");
   if (password !== confirmPassword) throw new Error("دو گذرواژه یکسان نیستند.");
 
-  const material = await derivePasswordMaterial(password);
+  const saltResponse = await fetch(`${BASE_URL}/api/auth/bootstrap/salt`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Kardad-Bootstrap-Secret": bootstrapSecret,
+    },
+    body: JSON.stringify({ email, mobile }),
+    redirect: "error",
+  });
+  const saltPayload = await saltResponse.json().catch(() => ({}));
+  if (!saltResponse.ok) {
+    const code = typeof saltPayload.error === "string" ? saltPayload.error : "";
+    throw new Error(explainError(code));
+  }
+  if (saltPayload.iterations !== PASSWORD_ITERATIONS || saltPayload.algorithm !== "PBKDF2-SHA-256") {
+    throw new Error("پیکربندی نمک گذرواژه معتبر نیست.");
+  }
+  const material = await derivePasswordMaterial(password, saltPayload.salt);
   const response = await fetch(`${BASE_URL}/api/auth/bootstrap`, {
     method: "POST",
     headers: {
