@@ -509,15 +509,19 @@ app.delete("/api/admin/invitations/:invitationId", async (c) => {
 
   const invitationId = c.req.param("invitationId");
   const now = new Date().toISOString();
-  const result = await c.env.DB.prepare(
-    `UPDATE user_invitations SET revoked_at = ?
-     WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
-  ).bind(now, invitationId).run();
-  if (!result.meta.changes) return c.json({ error: "INVITATION_NOT_FOUND" }, 404);
-
-  await c.env.DB.prepare(
-    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'USER_INVITATION_REVOKED', 'USER_INVITATION', ?, ?, ?, ?)",
-  ).bind(crypto.randomUUID(), user.id, invitationId, JSON.stringify({ revokedAt: now }), c.get("requestId"), now).run();
+  const results = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE user_invitations SET revoked_at = ?
+       WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
+    ).bind(now, invitationId),
+    c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) SELECT ?, ?, 'USER_INVITATION_REVOKED', 'USER_INVITATION', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM user_invitations WHERE id = ? AND revoked_at = ?)",
+    ).bind(
+      crypto.randomUUID(), user.id, invitationId, JSON.stringify({ revokedAt: now }),
+      c.get("requestId"), now, invitationId, now,
+    ),
+  ]);
+  if (!results[0]?.meta.changes) return c.json({ error: "INVITATION_NOT_FOUND" }, 404);
   return c.json({ invitationId, revokedAt: now });
 });
 
@@ -726,20 +730,32 @@ app.delete("/api/cases/:caseId/assignments/:assignmentId", async (c) => {
   const caseId = c.req.param("caseId");
   const assignmentId = c.req.param("assignmentId");
   const now = new Date().toISOString();
-  const result = await c.env.DB.prepare(
-    `UPDATE case_assignments SET revoked_at = ?
-     WHERE id = ? AND case_id = ? AND revoked_at IS NULL
-       AND EXISTS (SELECT 1 FROM expert_cases WHERE id = ? AND status NOT IN ('FINALIZED','CLOSED'))`,
-  ).bind(now, assignmentId, caseId, caseId).run();
-  if (!result.meta.changes) return c.json({ error: "ACTIVE_ASSIGNMENT_NOT_FOUND" }, 404);
+  const activeAssignment = await c.env.DB.prepare(
+    `SELECT ca.assignment_role
+     FROM case_assignments ca
+     JOIN expert_cases ec ON ec.id = ca.case_id
+     WHERE ca.id = ? AND ca.case_id = ? AND ca.revoked_at IS NULL
+       AND ec.status NOT IN ('FINALIZED','CLOSED')
+     LIMIT 1`,
+  ).bind(assignmentId, caseId).first<{ assignment_role: string }>();
+  if (!activeAssignment) return c.json({ error: "ACTIVE_ASSIGNMENT_NOT_FOUND" }, 404);
+  if (activeAssignment.assignment_role === "LEAD_EXPERT") {
+    return c.json({ error: "LEAD_TRANSFER_REQUIRED" }, 409);
+  }
 
-  await c.env.DB.prepare(
-    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_ASSIGNMENT_REVOKED', 'CASE_ASSIGNMENT', ?, ?, ?, ?)",
-  ).bind(
-    crypto.randomUUID(), user.id, assignmentId,
-    JSON.stringify({ caseId, revokedAt: now }),
-    c.get("requestId"), now,
-  ).run();
+  const results = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE case_assignments SET revoked_at = ? WHERE id = ? AND case_id = ? AND revoked_at IS NULL",
+    ).bind(now, assignmentId, caseId),
+    c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) SELECT ?, ?, 'CASE_ASSIGNMENT_REVOKED', 'CASE_ASSIGNMENT', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM case_assignments WHERE id = ? AND revoked_at = ?)",
+    ).bind(
+      crypto.randomUUID(), user.id, assignmentId,
+      JSON.stringify({ caseId, revokedAt: now }),
+      c.get("requestId"), now, assignmentId, now,
+    ),
+  ]);
+  if (!results[0]?.meta.changes) return c.json({ error: "ACTIVE_ASSIGNMENT_NOT_FOUND" }, 404);
   return c.json({ assignmentId, revokedAt: now });
 });
 
