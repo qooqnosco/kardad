@@ -814,7 +814,7 @@ app.post("/api/cases", async (c) => {
   const caseId = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
-    await c.env.DB.batch([
+    const statements = [
       c.env.DB.prepare(
         `INSERT INTO expert_cases
          (id, case_number, authority_name, authority_branch, employer_id, case_subject, appointment_date, received_at, due_date, status, created_by, created_at, updated_at)
@@ -833,25 +833,28 @@ app.post("/api/cases", async (c) => {
         now,
         now,
       ),
-      c.env.DB.prepare(
+    ];
+    if (roles.has("EXPERT")) {
+      statements.push(c.env.DB.prepare(
         "INSERT INTO case_assignments (id, case_id, user_id, assignment_role, assigned_by, assigned_at) VALUES (?, ?, ?, 'LEAD_EXPERT', ?, ?)",
-      ).bind(crypto.randomUUID(), caseId, user.id, user.id, now),
-      c.env.DB.prepare(
-        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_CREATED', 'EXPERT_CASE', ?, ?, ?, ?)",
-      ).bind(
-        crypto.randomUUID(),
-        user.id,
-        caseId,
-        JSON.stringify({ authorityName: input.authorityName }),
-        c.get("requestId"),
-        now,
-      ),
-    ]);
+      ).bind(crypto.randomUUID(), caseId, user.id, user.id, now));
+    }
+    statements.push(c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_CREATED', 'EXPERT_CASE', ?, ?, ?, ?)",
+    ).bind(
+      crypto.randomUUID(),
+      user.id,
+      caseId,
+      JSON.stringify({ authorityName: input.authorityName, leadAssignmentRequired: !roles.has("EXPERT") }),
+      c.get("requestId"),
+      now,
+    ));
+    await c.env.DB.batch(statements);
   } catch {
     return c.json({ error: "CASE_CREATION_FAILED" }, 409);
   }
 
-  return c.json({ caseId, status: "OPEN" }, 201);
+  return c.json({ caseId, status: "OPEN", leadAssignmentRequired: !roles.has("EXPERT") }, 201);
 });
 
 app.get("/api/cases/:caseId", async (c) => {
