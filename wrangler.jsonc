@@ -14,8 +14,7 @@
     {
       "binding": "DB",
       "database_name": "kardad-db",
-      // Placeholder only: replace after creating a dedicated Kardad D1 database.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "11b9d113-272e-44c6-a675-415bd6dae8da",
       "migrations_dir": "database/migrations"
     }
   ],
