@@ -435,3 +435,26 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .staff-row .staff-status { margin-right: auto; }
 }
 
+/* Case assignment management */
+.assignment-section { margin-top: 25px; padding-top: 20px; border-top: 1px solid #edf0f3; }
+.assignment-form {
+  margin: 13px 0 17px;
+  padding: 15px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+  gap: 12px;
+  border: 1px solid #e8edf1;
+  border-radius: 10px;
+  background: #fbfcfd;
+}
+.assignment-form .field select {
+  width: 100%; min-height: 41px; border: 1px solid #dfe5eb; border-radius: 8px;
+  background: #fff; color: #435164; padding: 9px 10px; font: inherit; font-size: 11px;
+}
+.assignment-form .field select:focus { outline: none; border-color: #6b98b7; box-shadow: 0 0 0 3px #245b8312; }
+.assignment-form .form-actions { grid-column: 1 / -1; margin-top: 0; }
+@media (max-width: 720px) {
+  .assignment-form { grid-template-columns: 1fr; padding: 12px; }
+  .assignment-form .form-actions { grid-column: auto; }
+}
+
