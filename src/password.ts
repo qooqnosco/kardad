@@ -24,6 +24,8 @@ export async function derivePasswordMaterial(password: string, existingSalt?: st
     throw new Error("گذرواژه باید بین ۱۴ تا ۱۲۸ نویسه باشد.");
   }
   const salt = existingSalt ? decodeSalt(existingSalt) : crypto.getRandomValues(new Uint8Array(16));
+  const saltBuffer = new ArrayBuffer(16);
+  new Uint8Array(saltBuffer).set(salt);
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(password.normalize("NFKC")),
@@ -32,9 +34,9 @@ export async function derivePasswordMaterial(password: string, existingSalt?: st
     ["deriveBits"],
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations: PASSWORD_ITERATIONS },
+    { name: "PBKDF2", hash: "SHA-256", salt: saltBuffer, iterations: PASSWORD_ITERATIONS },
     key,
     256,
   );
-  return { salt: toBase64Url(salt), verifier: toBase64Url(new Uint8Array(bits)) };
+  return { salt: toBase64Url(new Uint8Array(saltBuffer)), verifier: toBase64Url(new Uint8Array(bits)) };
 }
