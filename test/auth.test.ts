@@ -15,6 +15,11 @@ const env = {
   ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
 } as unknown as Env;
 
+const allowedOriginEnv = {
+  ...env,
+  ALLOWED_ORIGINS: "https://kardad.qooqnos.workers.dev",
+} as Env;
+
 describe("authentication boundary", () => {
   it("stores passwords as salted PBKDF2 hashes and verifies them", async () => {
     const password = "a-strong-test-password-123";
@@ -28,6 +33,28 @@ describe("authentication boundary", () => {
     const response = await app.request("/api/auth/me", {}, env);
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({ error: "UNAUTHENTICATED" });
+  });
+
+  it("rejects browser requests from an origin outside the allowlist", async () => {
+    const response = await app.request(
+      "/api/auth/me",
+      { headers: { Origin: "https://attacker.invalid" } },
+      allowedOriginEnv,
+    );
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ error: "ORIGIN_NOT_ALLOWED" });
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
+  it("returns credentialed CORS headers only for the configured origin", async () => {
+    const response = await app.request(
+      "/api/auth/me",
+      { headers: { Origin: "https://kardad.qooqnos.workers.dev" } },
+      allowedOriginEnv,
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://kardad.qooqnos.workers.dev");
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
   });
 
   it("revokes an absent session safely and clears the cookie", async () => {
