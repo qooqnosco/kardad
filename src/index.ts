@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { z } from "zod";
 import {
   checkLoginLimit,
@@ -303,8 +304,9 @@ app.post("/api/auth/salt", async (c) => {
   const user = await c.env.DB.prepare(
     "SELECT password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
   ).bind(normalized, identifier).first<{ password_hash: string | null; status: string }>();
+  const dummySalt = await getDummyPasswordSalt(normalized, c.env.AUTH_PEPPER);
   const storedSalt = user?.status === "ACTIVE" ? getStoredPasswordSalt(user.password_hash) : null;
-  const salt = storedSalt ?? await getDummyPasswordSalt(normalized, c.env.AUTH_PEPPER);
+  const salt = storedSalt ?? dummySalt;
   return c.json({ salt, iterations: PASSWORD_ITERATIONS, algorithm: "PBKDF2-SHA-256" });
 });
 
