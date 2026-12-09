@@ -25,22 +25,22 @@ function askHidden(label) {
       stdin.removeListener("data", onData);
       stdin.setRawMode(false);
       stdin.pause();
-      process.stdout.write("\\n");
+      process.stdout.write("\n");
       if (error) reject(error);
       else resolve(value);
     };
 
     const onData = (chunk) => {
       for (const character of chunk.toString("utf8")) {
-        if (character === "\\u0003") {
+        if (character === "\u0003") {
           finish(new Error("فرایند توسط کاربر لغو شد."));
           return;
         }
-        if (character === "\\r" || character === "\\n") {
+        if (character === "\r" || character === "\n") {
           finish();
           return;
         }
-        if (character === "\\u007f" || character === "\\b") {
+        if (character === "\u007f" || character === "\b") {
           value = value.slice(0, -1);
           continue;
         }
@@ -70,8 +70,8 @@ async function main() {
     throw new Error("برای اجرای این ابزار Node.js نسخه 22 یا بالاتر لازم است.");
   }
 
-  console.log("\\nراه‌اندازی یک‌باره مدیر سامانه کارداد");
-  console.log("اطلاعات فقط در همین فرایند استفاده می‌شوند و در فایل یا تاریخچه فرمان ذخیره نمی‌شوند.\\n");
+  console.log("\nراه‌اندازی یک‌باره مدیر سامانه کارداد");
+  console.log("اطلاعات فقط در همین فرایند استفاده می‌شوند و در فایل یا تاریخچه فرمان ذخیره نمی‌شوند.\n");
 
   const displayName = await askVisible("نام و نام خانوادگی مدیر: ");
   const email = await askVisible("رایانامه (در صورت نداشتن خالی بگذارید): ");
@@ -113,15 +113,15 @@ async function main() {
     throw new Error(explainError(code));
   }
 
-  console.log("\\nحساب مدیر اولیه با موفقیت ایجاد شد.");
+  console.log("\nحساب مدیر اولیه با موفقیت ایجاد شد.");
   console.log(`شناسه کاربر: ${payload.user?.id ?? "ثبت شد"}`);
   console.log("اکنون در نشانی زیر با رایانامه/شماره همراه و گذرواژه تعیین‌شده وارد شوید:");
   console.log(BASE_URL);
-  console.log("\\nاقدام امنیتی ضروری: همین حالا در Cloudflare Dashboard به Worker کارداد > Settings > Variables and Secrets بروید و Secret با نام BOOTSTRAP_SECRET را حذف کنید.");
+  console.log("\nاقدام امنیتی ضروری: همین حالا در Cloudflare Dashboard به Worker کارداد > Settings > Variables and Secrets بروید و Secret با نام BOOTSTRAP_SECRET را حذف کنید.");
   console.log("این اسکریپت عمداً کوکی نشست یا گذرواژه را چاپ نمی‌کند.");
 }
 
 main().catch((error) => {
-  console.error(`\\nخطا: ${error instanceof Error ? error.message : "عملیات ناموفق بود"}`);
+  console.error(`\nخطا: ${error instanceof Error ? error.message : "عملیات ناموفق بود"}`);
   process.exitCode = 1;
 });
