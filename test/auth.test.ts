@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import app from "../src/index";
+import { hashPassword, verifyStoredPassword } from "../src/auth";
 
 const unusedDb = {
   prepare: () => {
@@ -15,6 +16,14 @@ const env = {
 } as unknown as Env;
 
 describe("authentication boundary", () => {
+  it("stores passwords as salted PBKDF2 hashes and verifies them", async () => {
+    const password = "a-strong-test-password-123";
+    const encoded = await hashPassword(password);
+    expect(encoded.startsWith("pbkdf2-sha256$600000$")).toBe(true);
+    await expect(verifyStoredPassword(password, encoded)).resolves.toBe(true);
+    await expect(verifyStoredPassword("incorrect-password", encoded)).resolves.toBe(false);
+  });
+
   it("does not disclose a session for an unauthenticated request", async () => {
     const response = await app.request("/api/auth/me", {}, env);
     expect(response.status).toBe(401);
