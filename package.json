@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:ui\"",
+    "dev": "npm run build && concurrently -k \"npm:dev:api\" \"npm:dev:ui\"",
     "cf-typegen": "wrangler types",
     "typecheck": "wrangler types && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "deploy": "wrangler deploy",
