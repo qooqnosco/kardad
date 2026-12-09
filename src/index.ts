@@ -426,11 +426,29 @@ app.get("/api/cases/:caseId/questions", async (c) => {
   const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
   if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
 
-  const result = await c.env.DB.prepare(
-    `SELECT id, case_id, question_text, response_text, sort_order, status, created_at
-     FROM case_questions WHERE case_id = ? ORDER BY sort_order ASC, created_at ASC`,
-  ).bind(caseId).all();
-  return c.json({ questions: result.results ?? [], canWrite: access.canWrite });
+  const [questionResult, responseResult] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, case_id, question_text, response_text, sort_order, status, created_at
+       FROM case_questions WHERE case_id = ? ORDER BY sort_order ASC, created_at ASC`,
+    ).bind(caseId).all(),
+    c.env.DB.prepare(
+      `SELECT r.id, r.question_id, r.revision_number, r.response_text, r.created_at,
+              u.display_name AS created_by_name
+       FROM case_question_responses r
+       INNER JOIN users u ON u.id = r.created_by
+       WHERE r.case_id = ? ORDER BY r.question_id ASC, r.revision_number DESC`,
+    ).bind(caseId).all(),
+  ]);
+  const responsesByQuestion: Record<string, unknown[]> = {};
+  for (const revision of responseResult.results ?? []) {
+    const row = revision as { question_id: string };
+    (responsesByQuestion[row.question_id] ??= []).push(revision);
+  }
+  return c.json({
+    questions: questionResult.results ?? [],
+    responsesByQuestion,
+    canWrite: access.canWrite,
+  });
 });
 
 app.post("/api/cases/:caseId/questions", async (c) => {
@@ -513,9 +531,18 @@ app.put("/api/cases/:caseId/questions/:questionId/response", async (c) => {
   ).bind(questionId, caseId).first<{ id: string }>();
   if (!existing) return c.json({ error: "QUESTION_NOT_FOUND" }, 404);
 
+  const nextRevision = await c.env.DB.prepare(
+    "SELECT COALESCE(MAX(revision_number), 0) + 1 AS next_revision FROM case_question_responses WHERE question_id = ?",
+  ).bind(questionId).first<{ next_revision: number }>();
+  const revisionNumber = nextRevision?.next_revision ?? 1;
   const now = new Date().toISOString();
   try {
     await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO case_question_responses
+         (id, question_id, case_id, revision_number, response_text, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), questionId, caseId, revisionNumber, parsed.data.responseText, user.id, now),
       c.env.DB.prepare(
         "UPDATE case_questions SET response_text = ?, status = 'ANSWERED' WHERE id = ? AND case_id = ?",
       ).bind(parsed.data.responseText, questionId, caseId),
@@ -525,7 +552,7 @@ app.put("/api/cases/:caseId/questions/:questionId/response", async (c) => {
         crypto.randomUUID(),
         user.id,
         questionId,
-        JSON.stringify({ caseId, responseLength: parsed.data.responseText.length }),
+        JSON.stringify({ caseId, responseLength: parsed.data.responseText.length, revisionNumber }),
         c.get("requestId"),
         now,
       ),
@@ -534,7 +561,7 @@ app.put("/api/cases/:caseId/questions/:questionId/response", async (c) => {
     return c.json({ error: "QUESTION_RESPONSE_FAILED" }, 409);
   }
 
-  return c.json({ questionId, status: "ANSWERED", updatedAt: now });
+  return c.json({ questionId, status: "ANSWERED", revisionNumber, updatedAt: now });
 });
 
 app.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
