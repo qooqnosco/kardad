@@ -920,7 +920,16 @@ function App() {
       ]);
       setAssignments(assignmentBody.assignments);
       setAssignableUsers(userBody.users);
-      if (!assignmentUserId && userBody.users.length) setAssignmentUserId(userBody.users[0].id);
+      const activeAssigneeIds = new Set(
+        assignmentBody.assignments.filter((item) => !item.revoked_at).map((item) => item.user_id),
+      );
+      const availableUsers = userBody.users.filter((item) =>
+        !activeAssigneeIds.has(item.id) &&
+        (assignmentRole === "REVIEWER" ? item.roles.includes("REVIEWER") : item.roles.includes("EXPERT"))
+      );
+      if (!availableUsers.some((item) => item.id === assignmentUserId)) {
+        setAssignmentUserId(availableUsers[0]?.id ?? "");
+      }
     } catch (reason) {
       setAssignmentError(reason instanceof Error ? reason.message : "دریافت تخصیص‌ها ناموفق بود.");
       setAssignments([]);
