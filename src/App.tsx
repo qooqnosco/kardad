@@ -865,9 +865,14 @@ function App() {
         body: JSON.stringify(payload),
       });
       if (!response.ok) throw new Error(await responseError(response));
+      const created = await response.json() as { leadAssignmentRequired?: boolean };
       setCaseForm(emptyCaseForm);
       setIsCreateOpen(false);
-      setCaseFeedback("پرونده با موفقیت ثبت شد.");
+      setCaseFeedback(
+        created.leadAssignmentRequired
+          ? "پرونده ثبت شد؛ اکنون مدیر باید یک کارشناس مسئول به آن تخصیص دهد."
+          : "پرونده با موفقیت ثبت و به حساب کارشناس ایجادکننده تخصیص داده شد.",
+      );
       await refreshCases();
     } catch (error) {
       setCaseFeedback(error instanceof Error ? error.message : "ثبت پرونده انجام نشد.");
