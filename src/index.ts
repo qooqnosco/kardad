@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import {
   checkLoginLimit,
   clearLoginFailures,
@@ -19,6 +20,24 @@ type Variables = {
 };
 
 const app = new Hono<{ Bindings: AuthBindings; Variables: Variables }>();
+
+const createCaseSchema = z.object({
+  caseNumber: z.string().trim().min(1).max(100),
+  authorityName: z.string().trim().min(2).max(200),
+  authorityBranch: z.string().trim().max(200).optional(),
+  employerId: z.string().uuid().optional(),
+  caseSubject: z.string().trim().max(1000).optional(),
+  appointmentDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  dueDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+}).strict();
+
+async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
+  const result = await db.prepare(
+    "SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
+  ).bind(userId).all<{ code: string }>();
+  return new Set((result.results ?? []).map((row) => row.code));
+}
+
 
 app.use("*", async (c, next) => {
   const requestId = crypto.randomUUID();
@@ -244,7 +263,118 @@ app.post("/api/auth/logout", async (c) => {
   return c.json({ success: true });
 });
 
-app.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
+
+app.get("/api/cases", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  const limitValue = Number(c.req.query("limit") ?? "25");
+  const offsetValue = Number(c.req.query("offset") ?? "0");
+  const limit = Number.isInteger(limitValue) ? Math.min(Math.max(limitValue, 1), 100) : 25;
+  const offset = Number.isInteger(offsetValue) ? Math.min(Math.max(offsetValue, 0), 10000) : 0;
+
+  const result = roles.has("SYSTEM_ADMIN")
+    ? await c.env.DB.prepare(
+        "SELECT id, case_number, authority_name, authority_branch, case_subject, received_at, due_date, status, created_at FROM expert_cases ORDER BY received_at DESC LIMIT ? OFFSET ?",
+      ).bind(limit, offset).all()
+    : await c.env.DB.prepare(
+        `SELECT ec.id, ec.case_number, ec.authority_name, ec.authority_branch, ec.case_subject,
+                ec.received_at, ec.due_date, ec.status, ec.created_at
+         FROM expert_cases ec
+         INNER JOIN case_assignments ca ON ca.case_id = ec.id
+         WHERE ca.user_id = ? AND ca.revoked_at IS NULL
+         ORDER BY ec.received_at DESC LIMIT ? OFFSET ?`,
+      ).bind(user.id, limit, offset).all();
+
+  return c.json({ cases: result.results ?? [], limit, offset });
+});
+
+app.post("/api/cases", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!roles.has("SYSTEM_ADMIN") && !roles.has("EXPERT")) {
+    return c.json({ error: "FORBIDDEN" }, 403);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = createCaseSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const input = parsed.data;
+  const caseId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO expert_cases
+         (id, case_number, authority_name, authority_branch, employer_id, case_subject, appointment_date, received_at, due_date, status, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)`,
+      ).bind(
+        caseId,
+        input.caseNumber,
+        input.authorityName,
+        input.authorityBranch ?? null,
+        input.employerId ?? null,
+        input.caseSubject ?? null,
+        input.appointmentDate ?? null,
+        now,
+        input.dueDate ?? null,
+        user.id,
+        now,
+        now,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO case_assignments (id, case_id, user_id, assignment_role, assigned_by, assigned_at) VALUES (?, ?, ?, 'LEAD_EXPERT', ?, ?)",
+      ).bind(crypto.randomUUID(), caseId, user.id, user.id, now),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_CREATED', 'EXPERT_CASE', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        caseId,
+        JSON.stringify({ authorityName: input.authorityName }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "CASE_CREATION_FAILED" }, 409);
+  }
+
+  return c.json({ caseId, status: "OPEN" }, 201);
+});
+
+app.get("/api/cases/:caseId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  const caseId = c.req.param("caseId");
+  const record = roles.has("SYSTEM_ADMIN")
+    ? await c.env.DB.prepare(
+        "SELECT id, case_number, authority_name, authority_branch, employer_id, case_subject, appointment_date, received_at, due_date, status, created_at, updated_at FROM expert_cases WHERE id = ? LIMIT 1",
+      ).bind(caseId).first()
+    : await c.env.DB.prepare(
+        `SELECT ec.id, ec.case_number, ec.authority_name, ec.authority_branch, ec.employer_id,
+                ec.case_subject, ec.appointment_date, ec.received_at, ec.due_date, ec.status,
+                ec.created_at, ec.updated_at
+         FROM expert_cases ec
+         INNER JOIN case_assignments ca ON ca.case_id = ec.id
+         WHERE ec.id = ? AND ca.user_id = ? AND ca.revoked_at IS NULL LIMIT 1`,
+      ).bind(caseId, user.id).first();
+
+  if (!record) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+  return c.json({ case: record });
+});
+\napp.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
 
 app.onError((error, c) => {
   console.error("Unhandled API error", {
