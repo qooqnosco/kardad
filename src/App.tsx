@@ -1287,9 +1287,12 @@ function App() {
                               onChange={(event) => setAssignmentUserId(event.target.value)}
                               required
                             >
-                              {assignableUsers.length === 0 && <option value="">کاربر قابل تخصیص وجود ندارد</option>}
+                              {assignableUsers.filter((item) => !assignments.some((current) => current.user_id === item.id && !current.revoked_at) && (assignmentRole === "REVIEWER" ? item.roles.includes("REVIEWER") : item.roles.includes("EXPERT"))).length === 0 && <option value="">کاربر بدون تخصیص فعال با این نقش موجود نیست</option>}
                               {assignableUsers
-                                .filter((item) => assignmentRole === "REVIEWER" ? item.roles.includes("REVIEWER") : item.roles.includes("EXPERT"))
+                                .filter((item) =>
+                                  !assignments.some((current) => current.user_id === item.id && !current.revoked_at) &&
+                                  (assignmentRole === "REVIEWER" ? item.roles.includes("REVIEWER") : item.roles.includes("EXPERT"))
+                                )
                                 .map((item) => (
                                   <option value={item.id} key={item.id}>
                                     {item.displayName} · {item.roles.map((role) => role === "EXPERT" ? "کارشناس" : "بازبین").join("، ")}
@@ -1302,7 +1305,15 @@ function App() {
                             <select
                               id="assignment-role"
                               value={assignmentRole}
-                              onChange={(event) => setAssignmentRole(event.target.value as CaseAssignment["assignment_role"])}
+                              onChange={(event) => {
+                                const nextRole = event.target.value as CaseAssignment["assignment_role"];
+                                setAssignmentRole(nextRole);
+                                const nextUser = assignableUsers.find((item) =>
+                                  !assignments.some((current) => current.user_id === item.id && !current.revoked_at) &&
+                                  (nextRole === "REVIEWER" ? item.roles.includes("REVIEWER") : item.roles.includes("EXPERT"))
+                                );
+                                setAssignmentUserId(nextUser?.id ?? "");
+                              }}
                             >
                               <option value="LEAD_EXPERT">کارشناس مسئول</option>
                               <option value="CONTRIBUTOR">کارشناس همکار</option>
@@ -1310,7 +1321,7 @@ function App() {
                             </select>
                           </div>
                           <div className="form-actions">
-                            <button className="primary-button" type="submit" disabled={isSavingAssignment || !assignmentUserId || !assignableUsers.some((item) => item.id === assignmentUserId && item.roles.includes(assignmentRole === "REVIEWER" ? "REVIEWER" : "EXPERT"))}>
+                            <button className="primary-button" type="submit" disabled={isSavingAssignment || !assignmentUserId || !assignableUsers.some((item) => item.id === assignmentUserId && !assignments.some((current) => current.user_id === item.id && !current.revoked_at) && item.roles.includes(assignmentRole === "REVIEWER" ? "REVIEWER" : "EXPERT"))}>
                               {isSavingAssignment ? "در حال ثبت..." : "ثبت تخصیص"}
                             </button>
                           </div>
