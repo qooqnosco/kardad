@@ -7,6 +7,15 @@ const healthyDb = {
   }),
 } as unknown as D1Database;
 
+const makeEnv = (db: D1Database, allowedOrigins = ""): Env => ({
+  DB: db,
+  APP_ENV: "test",
+  ALLOWED_ORIGINS: allowedOrigins,
+  ASSETS: {
+    fetch: async () => new Response(null, { status: 404 }),
+  } as Fetcher,
+});
+
 describe("API foundation", () => {
   it("returns the service scaffold at the root", async () => {
     const response = await app.request("/");
@@ -22,7 +31,7 @@ describe("API foundation", () => {
     const response = await app.request(
       "/api/health",
       {},
-      { DB: healthyDb, ALLOWED_ORIGINS: "" },
+      makeEnv(healthyDb),
     );
 
     expect(response.status).toBe(200);
@@ -37,7 +46,7 @@ describe("API foundation", () => {
     const response = await app.request(
       "/api/health",
       { headers: { Origin: "https://untrusted.example" } },
-      { DB: healthyDb, ALLOWED_ORIGINS: "https://app.kardad.example" },
+      makeEnv(healthyDb, "https://app.kardad.example"),
     );
 
     expect(response.status).toBe(403);
@@ -58,7 +67,7 @@ describe("API foundation", () => {
     const response = await app.request(
       "/api/health",
       {},
-      { DB: brokenDb, ALLOWED_ORIGINS: "" },
+      makeEnv(brokenDb),
     );
 
     expect(response.status).toBe(503);
