@@ -57,11 +57,39 @@ export const createCasePartySchema = z.discriminatedUnion("partyType", [
   }).strict(),
 ]);
 
+export const createInvitationSchema = z.object({
+  displayName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
+  mobile: z.string().trim().regex(/^\\+[1-9][0-9]{7,14}$/).optional(),
+  roleCode: z.enum(["EXPERT", "REVIEWER"]),
+}).strict().refine(
+  (value) => Boolean(value.email || value.mobile),
+  { path: ["email"], message: "An email address or international mobile number is required." },
+);
+
+export const acceptInvitationSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  password: z.string().min(14).max(128),
+}).strict();
+
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
   const result = await db.prepare(
     "SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
   ).bind(userId).all<{ code: string }>();
   return new Set((result.results ?? []).map((row) => row.code));
+}
+
+function createInvitationToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)))
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hashInvitationToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest))
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 async function getCaseAccess(
@@ -320,6 +348,250 @@ app.post("/api/auth/logout", async (c) => {
   return c.json({ success: true });
 });
 
+
+app.get("/api/admin/users", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const result = await c.env.DB.prepare(
+    `SELECT u.id, u.display_name, u.email, u.mobile, u.status, u.created_at,
+            r.code AS role_code, r.title_fa AS role_title
+     FROM users u
+     LEFT JOIN user_roles ur ON ur.user_id = u.id
+     LEFT JOIN roles r ON r.id = ur.role_id
+     ORDER BY u.created_at DESC, u.display_name ASC`,
+  ).all<{
+    id: string;
+    display_name: string;
+    email: string | null;
+    mobile: string | null;
+    status: string;
+    created_at: string;
+    role_code: string | null;
+    role_title: string | null;
+  }>();
+
+  const byId = new Map<string, {
+    id: string; displayName: string; email: string | null; mobile: string | null;
+    status: string; createdAt: string; roles: { code: string; title: string }[];
+  }>();
+  for (const row of result.results ?? []) {
+    let item = byId.get(row.id);
+    if (!item) {
+      item = {
+        id: row.id,
+        displayName: row.display_name,
+        email: row.email,
+        mobile: row.mobile,
+        status: row.status,
+        createdAt: row.created_at,
+        roles: [],
+      };
+      byId.set(row.id, item);
+    }
+    if (row.role_code && row.role_title) item.roles.push({ code: row.role_code, title: row.role_title });
+  }
+  return c.json({ users: Array.from(byId.values()) });
+});
+
+app.get("/api/admin/invitations", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const result = await c.env.DB.prepare(
+    `SELECT i.id, i.email, i.mobile, i.display_name, i.role_code, i.expires_at,
+            i.created_at, u.display_name AS invited_by_name
+     FROM user_invitations i
+     JOIN users u ON u.id = i.invited_by
+     WHERE i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?
+     ORDER BY i.created_at DESC`,
+  ).bind(new Date().toISOString()).all();
+  return c.json({ invitations: result.results ?? [] });
+});
+
+app.post("/api/admin/invitations", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = createInvitationSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+  const input = parsed.data;
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const expiresAt = new Date(now.getTime() + 72 * 60 * 60 * 1000).toISOString();
+
+  const existingUser = await c.env.DB.prepare(
+    `SELECT id FROM users
+     WHERE (? IS NOT NULL AND email = ?) OR (? IS NOT NULL AND mobile = ?)
+     LIMIT 1`,
+  ).bind(input.email ?? null, input.email ?? null, input.mobile ?? null, input.mobile ?? null)
+    .first<{ id: string }>();
+  if (existingUser) return c.json({ error: "USER_ALREADY_EXISTS" }, 409);
+
+  await c.env.DB.prepare(
+    `UPDATE user_invitations SET revoked_at = ?
+     WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at <= ?
+       AND ((? IS NOT NULL AND email = ?) OR (? IS NOT NULL AND mobile = ?))`,
+  ).bind(nowIso, nowIso, input.email ?? null, input.email ?? null, input.mobile ?? null, input.mobile ?? null).run();
+
+  const duplicate = await c.env.DB.prepare(
+    `SELECT id FROM user_invitations
+     WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+       AND ((? IS NOT NULL AND email = ?) OR (? IS NOT NULL AND mobile = ?))
+     LIMIT 1`,
+  ).bind(nowIso, input.email ?? null, input.email ?? null, input.mobile ?? null, input.mobile ?? null)
+    .first<{ id: string }>();
+  if (duplicate) return c.json({ error: "INVITATION_ALREADY_ACTIVE" }, 409);
+
+  const token = createInvitationToken();
+  const tokenHash = await hashInvitationToken(token);
+  const invitationId = crypto.randomUUID();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO user_invitations
+         (id, email, mobile, display_name, role_code, token_hash, invited_by, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        invitationId, input.email ?? null, input.mobile ?? null, input.displayName,
+        input.roleCode, tokenHash, user.id, expiresAt, nowIso,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'USER_INVITATION_CREATED', 'USER_INVITATION', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(), user.id, invitationId,
+        JSON.stringify({ roleCode: input.roleCode, expiresAt }),
+        c.get("requestId"), nowIso,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "INVITATION_CREATION_FAILED" }, 409);
+  }
+
+  const inviteUrl = new URL("/", c.req.url);
+  inviteUrl.hash = `invite=${token}`;
+  return c.json({
+    invitation: {
+      id: invitationId,
+      displayName: input.displayName,
+      email: input.email ?? null,
+      mobile: input.mobile ?? null,
+      roleCode: input.roleCode,
+      expiresAt,
+    },
+    inviteUrl: inviteUrl.toString(),
+    delivery: "MANUAL",
+  }, 201);
+});
+
+app.delete("/api/admin/invitations/:invitationId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const invitationId = c.req.param("invitationId");
+  const now = new Date().toISOString();
+  const result = await c.env.DB.prepare(
+    `UPDATE user_invitations SET revoked_at = ?
+     WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
+  ).bind(now, invitationId).run();
+  if (!result.meta.changes) return c.json({ error: "INVITATION_NOT_FOUND" }, 404);
+
+  await c.env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'USER_INVITATION_REVOKED', 'USER_INVITATION', ?, ?, ?, ?)",
+  ).bind(crypto.randomUUID(), user.id, invitationId, JSON.stringify({ revokedAt: now }), c.get("requestId"), now).run();
+  return c.json({ invitationId, revokedAt: now });
+});
+
+app.post("/api/auth/accept-invitation", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = acceptInvitationSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const tokenHash = await hashInvitationToken(parsed.data.token);
+  const now = new Date().toISOString();
+  const invitation = await c.env.DB.prepare(
+    `SELECT id, email, mobile, display_name, role_code
+     FROM user_invitations
+     WHERE token_hash = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+     LIMIT 1`,
+  ).bind(tokenHash, now).first<{
+    id: string; email: string | null; mobile: string | null; display_name: string; role_code: string;
+  }>();
+  if (!invitation) return c.json({ error: "INVITATION_INVALID_OR_EXPIRED" }, 404);
+
+  const existingUser = await c.env.DB.prepare(
+    `SELECT id FROM users
+     WHERE (? IS NOT NULL AND email = ?) OR (? IS NOT NULL AND mobile = ?)
+     LIMIT 1`,
+  ).bind(invitation.email, invitation.email, invitation.mobile, invitation.mobile).first<{ id: string }>();
+  if (existingUser) return c.json({ error: "USER_ALREADY_EXISTS" }, 409);
+
+  const userId = crypto.randomUUID();
+  const passwordHash = await hashPassword(parsed.data.password);
+  const roleId = crypto.randomUUID();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE user_invitations SET accepted_at = ?, accepted_user_id = ?
+         WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
+      ).bind(now, userId, invitation.id, now),
+      c.env.DB.prepare(
+        `INSERT INTO users (id, email, mobile, display_name, password_hash, status, created_at, updated_at)
+         SELECT ?, email, mobile, display_name, ?, 'ACTIVE', ?, ?
+         FROM user_invitations
+         WHERE id = ? AND accepted_at = ? AND accepted_user_id = ?`,
+      ).bind(userId, passwordHash, now, now, invitation.id, now, userId),
+      c.env.DB.prepare(
+        `INSERT INTO user_roles (user_id, role_id, granted_at)
+         SELECT ?, id, ? FROM roles WHERE code = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)`,
+      ).bind(userId, now, invitation.role_code, userId),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) SELECT ?, ?, 'USER_INVITATION_ACCEPTED', 'USER', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)",
+      ).bind(
+        crypto.randomUUID(), userId, userId,
+        JSON.stringify({ invitationId: invitation.id, roleCode: invitation.role_code }),
+        c.get("requestId"), now, userId,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "INVITATION_ACCEPTANCE_FAILED" }, 409);
+  }
+
+  const created = await c.env.DB.prepare(
+    "SELECT id, email, mobile, display_name, status FROM users WHERE id = ? LIMIT 1",
+  ).bind(userId).first<{ id: string; email: string | null; mobile: string | null; display_name: string; status: string }>();
+  if (!created) return c.json({ error: "INVITATION_ALREADY_USED" }, 409);
+
+  const sessionToken = await createSession(c.env.DB, userId, c.req.raw);
+  c.header("Set-Cookie", sessionCookie(sessionToken));
+  return c.json({
+    user: {
+      id: created.id,
+      email: created.email,
+      mobile: created.mobile,
+      displayName: created.display_name,
+    },
+  }, 201);
+});
 
 app.get("/api/cases", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
