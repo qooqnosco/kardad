@@ -21,14 +21,14 @@ type Variables = {
 
 const app = new Hono<{ Bindings: AuthBindings; Variables: Variables }>();
 
-const createCaseSchema = z.object({
+export const createCaseSchema = z.object({
   caseNumber: z.string().trim().min(1).max(100),
   authorityName: z.string().trim().min(2).max(200),
   authorityBranch: z.string().trim().max(200).optional(),
   employerId: z.string().uuid().optional(),
   caseSubject: z.string().trim().max(1000).optional(),
-  appointmentDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
-  dueDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  appointmentDate: z.iso.date().optional(),
+  dueDate: z.iso.date().optional(),
 }).strict();
 
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
