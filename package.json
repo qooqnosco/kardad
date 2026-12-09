@@ -1,0 +1,24 @@
+{
+  "name": "kardad",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply kardad-db --local",
+    "db:remote": "wrangler d1 migrations apply kardad-db --remote",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.11.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20261208.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15",
+    "wrangler": "^4.52.0"
+  }
+}
