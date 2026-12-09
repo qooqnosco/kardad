@@ -20,7 +20,8 @@
 - رابط کاربری (مرحله بعد): React + TypeScript + Vite
 
 ## ساختار فعلی
-- `src/index.ts`: نقطه ورود API، health check و مسیرهای اولیه احراز هویت
+- `src/index.ts`: نقطه ورود API، health check، احراز هویت و مسیرهای اولیه پرونده
+- `database/migrations/0005_case_assignments.sql`: دسترسی صریح و سطح پرونده بر اساس تخصیص کارشناس
 - `src/auth.ts`: توابع هش رمز، نشست و محدودسازی تلاش ورود
 - `src/App.tsx` و `src/styles.css`: پوسته اولیه داشبورد فارسی و راست‌به‌چپ
 - `database/migrations/`: schema اولیه، ارزیابی شغل، ریزمحاسبات و طرفین پرونده
