@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import {
+  checkLoginLimit,
   clearLoginFailures,
   createSession,
   expiredSessionCookie,
@@ -9,6 +10,7 @@ import {
   revokeSession,
   sessionCookie,
   verifyBootstrapSecret,
+  verifyStoredPassword,
   type AuthBindings,
 } from "./auth";
 
@@ -171,9 +173,7 @@ app.post("/api/auth/login", async (c) => {
   }
 
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-  const limit = await import("./auth").then(({ checkLoginLimit }) =>
-    checkLoginLimit(c.env.DB, identifier, ip),
-  );
+  const limit = await checkLoginLimit(c.env.DB, identifier, ip);
   if (limit.blocked) {
     return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "900" });
   }
@@ -190,9 +190,7 @@ app.post("/api/auth/login", async (c) => {
     status: string;
   }>();
 
-  const passwordValid = await import("./auth").then(({ verifyStoredPassword }) =>
-    verifyStoredPassword(password, user?.password_hash ?? null),
-  );
+  const passwordValid = await verifyStoredPassword(password, user?.password_hash ?? null);
   if (!user || user.status !== "ACTIVE" || !passwordValid) {
     await recordLoginFailure(c.env.DB, limit.key);
     return c.json({ error: "INVALID_CREDENTIALS" }, 401);
