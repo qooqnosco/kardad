@@ -136,6 +136,72 @@ describe("authentication boundary", () => {
     expect(response.status).toBe(401);
   });
 
+  it("does not expose the staff directory without an administrator session", async () => {
+    const response = await app.request("/api/admin/users", {}, env);
+    expect(response.status).toBe(401);
+  });
+
+  it("does not expose assignable users without an administrator session", async () => {
+    const response = await app.request("/api/admin/assignable-users", {}, env);
+    expect(response.status).toBe(401);
+  });
+
+  it("does not create staff invitations without an administrator session", async () => {
+    const response = await app.request(
+      "/api/admin/invitations",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ displayName: "کارشناس", email: "expert@example.com", roleCode: "EXPERT" }) },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("does not list staff invitations without an administrator session", async () => {
+    const response = await app.request("/api/admin/invitations", {}, env);
+    expect(response.status).toBe(401);
+  });
+
+  it("does not revoke staff invitations without an administrator session", async () => {
+    const response = await app.request(
+      "/api/admin/invitations/00000000-0000-4000-8000-000000000001",
+      { method: "DELETE" },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("does not list case assignments without an administrator session", async () => {
+    const response = await app.request("/api/cases/00000000-0000-4000-8000-000000000001/assignments", {}, env);
+    expect(response.status).toBe(401);
+  });
+
+  it("does not create case assignments without an administrator session", async () => {
+    const response = await app.request(
+      "/api/cases/00000000-0000-4000-8000-000000000001/assignments",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "00000000-0000-4000-8000-000000000002", assignmentRole: "REVIEWER" }) },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("does not revoke case assignments without an administrator session", async () => {
+    const response = await app.request(
+      "/api/cases/00000000-0000-4000-8000-000000000001/assignments/00000000-0000-4000-8000-000000000002",
+      { method: "DELETE" },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects malformed invitation acceptance input before accessing the database", async () => {
+    const response = await app.request(
+      "/api/auth/accept-invitation",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: "bad", password: "short" }) },
+      env,
+    );
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toEqual({ error: "VALIDATION_FAILED" });
+  });
+
   it("rejects malformed login requests without querying the database", async () => {
     const response = await app.request(
       "/api/auth/login",
