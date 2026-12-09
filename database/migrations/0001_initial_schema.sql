@@ -1,8 +1,6 @@
 -- Kardad initial schema for Cloudflare D1 / SQLite.
 -- Apply with foreign_keys enabled. All timestamps are ISO-8601 UTC strings.
 -- Monetary values are INTEGER in a documented minor unit; never REAL/FLOAT.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE,
