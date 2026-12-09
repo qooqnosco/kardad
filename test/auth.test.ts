@@ -121,6 +121,21 @@ describe("authentication boundary", () => {
     expect(response.status).toBe(401);
   });
 
+  it("does not list case parties without an authenticated session", async () => {
+    const response = await app.request("/api/cases/00000000-0000-4000-8000-000000000001/parties", {}, env);
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "UNAUTHENTICATED" });
+  });
+
+  it("does not create case parties without an authenticated session", async () => {
+    const response = await app.request(
+      "/api/cases/00000000-0000-4000-8000-000000000001/parties",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ partyType: "PERSON", partyRole: "CLAIMANT", displayName: "کارگر خواهان" }) },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
   it("rejects malformed login requests without querying the database", async () => {
     const response = await app.request(
       "/api/auth/login",
