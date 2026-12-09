@@ -72,6 +72,11 @@ export const acceptInvitationSchema = z.object({
   password: z.string().min(14).max(128),
 }).strict();
 
+export const createCaseAssignmentSchema = z.object({
+  userId: z.string().uuid(),
+  assignmentRole: z.enum(["LEAD_EXPERT", "CONTRIBUTOR", "REVIEWER"]),
+}).strict();
+
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
   const result = await db.prepare(
     "SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
@@ -590,6 +595,152 @@ app.post("/api/auth/accept-invitation", async (c) => {
       displayName: created.display_name,
     },
   }, 201);
+});
+
+app.get("/api/admin/assignable-users", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const result = await c.env.DB.prepare(
+    `SELECT u.id, u.display_name, u.email, u.mobile, u.status,
+            GROUP_CONCAT(r.code, ',') AS role_codes
+     FROM users u
+     INNER JOIN user_roles ur ON ur.user_id = u.id
+     INNER JOIN roles r ON r.id = ur.role_id
+     WHERE u.status = 'ACTIVE' AND r.code IN ('EXPERT','REVIEWER')
+     GROUP BY u.id, u.display_name, u.email, u.mobile, u.status
+     ORDER BY u.display_name ASC`,
+  ).all<{ id: string; display_name: string; email: string | null; mobile: string | null; status: string; role_codes: string }>();
+  return c.json({
+    users: (result.results ?? []).map((row) => ({
+      id: row.id,
+      displayName: row.display_name,
+      email: row.email,
+      mobile: row.mobile,
+      status: row.status,
+      roles: row.role_codes.split(","),
+    })),
+  });
+});
+
+app.get("/api/cases/:caseId/assignments", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const caseId = c.req.param("caseId");
+  const exists = await c.env.DB.prepare("SELECT id FROM expert_cases WHERE id = ? LIMIT 1")
+    .bind(caseId).first<{ id: string }>();
+  if (!exists) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+
+  const result = await c.env.DB.prepare(
+    `SELECT ca.id, ca.user_id, u.display_name, u.email, u.mobile,
+            ca.assignment_role, ca.assigned_at, ca.revoked_at, assigner.display_name AS assigned_by_name
+     FROM case_assignments ca
+     JOIN users u ON u.id = ca.user_id
+     JOIN users assigner ON assigner.id = ca.assigned_by
+     WHERE ca.case_id = ?
+     ORDER BY ca.revoked_at IS NULL DESC, ca.assigned_at DESC`,
+  ).bind(caseId).all();
+  return c.json({ assignments: result.results ?? [] });
+});
+
+app.post("/api/cases/:caseId/assignments", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const caseId = c.req.param("caseId");
+  const caseRecord = await c.env.DB.prepare("SELECT status FROM expert_cases WHERE id = ? LIMIT 1")
+    .bind(caseId).first<{ status: string }>();
+  if (!caseRecord) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+  if (caseRecord.status === "FINALIZED" || caseRecord.status === "CLOSED") {
+    return c.json({ error: "CASE_READ_ONLY" }, 409);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = createCaseAssignmentSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+  const input = parsed.data;
+
+  const target = await c.env.DB.prepare(
+    `SELECT u.id, u.status, GROUP_CONCAT(r.code, ',') AS role_codes
+     FROM users u
+     LEFT JOIN user_roles ur ON ur.user_id = u.id
+     LEFT JOIN roles r ON r.id = ur.role_id
+     WHERE u.id = ? GROUP BY u.id, u.status LIMIT 1`,
+  ).bind(input.userId).first<{ id: string; status: string; role_codes: string | null }>();
+  if (!target || target.status !== "ACTIVE") return c.json({ error: "ASSIGNEE_NOT_FOUND" }, 404);
+
+  const targetRoles = new Set((target.role_codes ?? "").split(",").filter(Boolean));
+  const requiredRole = input.assignmentRole === "REVIEWER" ? "REVIEWER" : "EXPERT";
+  if (!targetRoles.has(requiredRole)) return c.json({ error: "ASSIGNEE_ROLE_MISMATCH" }, 422);
+
+  const assignmentId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    const statements = [];
+    if (input.assignmentRole === "LEAD_EXPERT") {
+      statements.push(c.env.DB.prepare(
+        `UPDATE case_assignments SET revoked_at = ?
+         WHERE case_id = ? AND assignment_role = 'LEAD_EXPERT' AND revoked_at IS NULL`,
+      ).bind(now, caseId));
+    }
+    statements.push(
+      c.env.DB.prepare(
+        `INSERT INTO case_assignments
+         (id, case_id, user_id, assignment_role, assigned_by, assigned_at, revoked_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+      ).bind(assignmentId, caseId, input.userId, input.assignmentRole, user.id, now),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_ASSIGNMENT_CREATED', 'CASE_ASSIGNMENT', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(), user.id, assignmentId,
+        JSON.stringify({ caseId, assigneeId: input.userId, assignmentRole: input.assignmentRole }),
+        c.get("requestId"), now,
+      ),
+    );
+    await c.env.DB.batch(statements);
+  } catch {
+    return c.json({ error: "CASE_ASSIGNMENT_CONFLICT" }, 409);
+  }
+
+  return c.json({ assignmentId, assignmentRole: input.assignmentRole, assignedAt: now }, 201);
+});
+
+app.delete("/api/cases/:caseId/assignments/:assignmentId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const caseId = c.req.param("caseId");
+  const assignmentId = c.req.param("assignmentId");
+  const now = new Date().toISOString();
+  const result = await c.env.DB.prepare(
+    `UPDATE case_assignments SET revoked_at = ?
+     WHERE id = ? AND case_id = ? AND revoked_at IS NULL
+       AND EXISTS (SELECT 1 FROM expert_cases WHERE id = ? AND status NOT IN ('FINALIZED','CLOSED'))`,
+  ).bind(now, assignmentId, caseId, caseId).run();
+  if (!result.meta.changes) return c.json({ error: "ACTIVE_ASSIGNMENT_NOT_FOUND" }, 404);
+
+  await c.env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_ASSIGNMENT_REVOKED', 'CASE_ASSIGNMENT', ?, ?, ?, ?)",
+  ).bind(
+    crypto.randomUUID(), user.id, assignmentId,
+    JSON.stringify({ caseId, revokedAt: now }),
+    c.get("requestId"), now,
+  ).run();
+  return c.json({ assignmentId, revokedAt: now });
 });
 
 app.get("/api/cases", async (c) => {
