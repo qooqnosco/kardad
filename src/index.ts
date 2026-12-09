@@ -16,7 +16,7 @@ import {
   revokeSession,
   sessionCookie,
   verifyBootstrapSecret,
-  verifyClientPassword,
+  verifyLoginProof,
   type AuthBindings,
 } from "./auth";
 
@@ -301,13 +301,53 @@ app.post("/api/auth/salt", async (c) => {
   const limit = await checkLoginLimit(c.env.DB, normalized, ip);
   if (limit.blocked) return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "900" });
 
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const ipWindow = new Date(now.getTime() - 2 * 60 * 1000).toISOString();
+  await c.env.DB.prepare(
+    "DELETE FROM auth_login_challenges WHERE expires_at <= ?",
+  ).bind(nowIso).run();
+  const activeChallenges = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM auth_login_challenges WHERE identifier_hash = ? AND created_at > ?",
+  ).bind(limit.key, ipWindow).first<{ count: number }>();
+  if ((activeChallenges?.count ?? 0) >= 6) {
+    return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "120" });
+  }
+
   const user = await c.env.DB.prepare(
-    "SELECT password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
-  ).bind(normalized, identifier).first<{ password_hash: string | null; status: string }>();
+    "SELECT id, password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
+  ).bind(normalized, identifier).first<{
+    id: string; password_hash: string | null; status: string;
+  }>();
   const dummySalt = await getDummyPasswordSalt(normalized, c.env.AUTH_PEPPER);
   const storedSalt = user?.status === "ACTIVE" ? getStoredPasswordSalt(user.password_hash) : null;
   const salt = storedSalt ?? dummySalt;
-  return c.json({ salt, iterations: PASSWORD_ITERATIONS, algorithm: "PBKDF2-SHA-256" });
+
+  const challengeId = crypto.randomUUID();
+  const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
+  let nonceBinary = "";
+  for (const byte of nonceBytes) nonceBinary += String.fromCharCode(byte);
+  const nonce = btoa(nonceBinary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  const expiresAt = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
+  await c.env.DB.prepare(
+    "INSERT INTO auth_login_challenges (id, identifier_hash, user_id, nonce, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).bind(
+    challengeId,
+    limit.key,
+    user?.status === "ACTIVE" ? user.id : null,
+    nonce,
+    nowIso,
+    expiresAt,
+  ).run();
+
+  return c.json({
+    salt,
+    challengeId,
+    nonce,
+    expiresAt,
+    iterations: PASSWORD_ITERATIONS,
+    algorithm: "PBKDF2-SHA-256",
+  });
 });
 
 app.post("/api/auth/login", async (c) => {
@@ -319,8 +359,8 @@ app.post("/api/auth/login", async (c) => {
   catch { return c.json({ error: "INVALID_CREDENTIALS" }, 401); }
   const parsed = z.object({
     identifier: z.string().trim().min(1).max(254),
-    salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-    verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    challengeId: z.string().uuid(),
+    proof: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   }).strict().safeParse(body);
   if (!parsed.success) return c.json({ error: "INVALID_CREDENTIALS" }, 401);
 
@@ -330,17 +370,34 @@ app.post("/api/auth/login", async (c) => {
   const limit = await checkLoginLimit(c.env.DB, normalized, ip);
   if (limit.blocked) return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "900" });
 
-  const user = await c.env.DB.prepare(
-    "SELECT id, email, mobile, display_name, password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
-  ).bind(normalized, identifier).first<{
-    id: string; email: string | null; mobile: string | null;
-    display_name: string; password_hash: string | null; status: string;
+  const now = new Date().toISOString();
+  const challenge = await c.env.DB.prepare(
+    "DELETE FROM auth_login_challenges WHERE id = ? AND identifier_hash = ? AND expires_at > ? RETURNING user_id, nonce",
+  ).bind(parsed.data.challengeId, limit.key, now).first<{
+    user_id: string | null;
+    nonce: string;
   }>();
-  const passwordValid = await verifyClientPassword(
-    user?.id ?? null, user?.password_hash ?? null,
-    parsed.data.salt, parsed.data.verifier, c.env.AUTH_PEPPER,
+
+  const user = challenge?.user_id
+    ? await c.env.DB.prepare(
+        "SELECT id, email, mobile, display_name, password_hash, status FROM users WHERE id = ? AND status = 'ACTIVE' AND (lower(email) = ? OR mobile = ?) LIMIT 1",
+      ).bind(challenge.user_id, normalized, identifier).first<{
+        id: string; email: string | null; mobile: string | null;
+        display_name: string; password_hash: string | null; status: string;
+      }>()
+    : null;
+
+  const proofValid = await verifyLoginProof(
+    user?.id ?? null,
+    user?.password_hash ?? null,
+    normalized,
+    parsed.data.challengeId,
+    challenge?.nonce ?? "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    parsed.data.proof,
+    c.env.AUTH_PEPPER,
   );
-  if (!user || user.status !== "ACTIVE" || !passwordValid) {
+
+  if (!challenge || !user || !proofValid) {
     await recordLoginFailure(c.env.DB, limit.key);
     return c.json({ error: "INVALID_CREDENTIALS" }, 401);
   }
@@ -349,7 +406,7 @@ app.post("/api/auth/login", async (c) => {
   const token = await createSession(c.env.DB, user.id, c.req.raw);
   await c.env.DB.prepare(
     "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'AUTH_LOGIN', 'USER', ?, ?, ?, ?)",
-  ).bind(crypto.randomUUID(), user.id, user.id, JSON.stringify({ method: "pbkdf2-client" }), c.get("requestId"), new Date().toISOString()).run();
+  ).bind(crypto.randomUUID(), user.id, user.id, JSON.stringify({ method: "pbkdf2-hmac-challenge" }), c.get("requestId"), new Date().toISOString()).run();
   c.header("Set-Cookie", sessionCookie(token));
   return c.json({
     user: { id: user.id, email: user.email, mobile: user.mobile, displayName: user.display_name },
