@@ -1,6 +1,4 @@
 -- Add case-level expert assessments and line-by-line calculation provenance.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS case_employment_reviews (
   id TEXT PRIMARY KEY,
   case_id TEXT NOT NULL REFERENCES expert_cases(id),
