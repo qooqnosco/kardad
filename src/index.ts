@@ -1,16 +1,10 @@
 import { Hono } from "hono";
 
-type Bindings = {
-  DB: D1Database;
-  APP_ENV?: string;
-  ALLOWED_ORIGINS?: string;
-};
-
 type Variables = {
   requestId: string;
 };
 
-const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 app.use("*", async (c, next) => {
   const requestId = crypto.randomUUID();
