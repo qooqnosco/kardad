@@ -84,6 +84,55 @@ describe("authentication boundary", () => {
       .resolves.toBe(await getDummyPasswordSalt(fromMobile, pepper));
   });
 
+
+  it("returns the same login salt for both aliases through the real salt endpoint", async () => {
+    const pepper = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const storedUser = {
+      id: "00000000-0000-4000-8000-000000000003",
+      email: "Expert@Example.com",
+      mobile: "+989121234567",
+      status: "ACTIVE",
+    };
+    const db = {
+      prepare: (sql: string) => ({
+        bind: (...values: unknown[]) => ({
+          first: async () => {
+            if (sql.includes("auth_login_limits")) return null;
+            if (sql.includes("SELECT COUNT(*) AS count FROM auth_login_challenges")) return { count: 0 };
+            if (sql.includes("SELECT id, email, mobile, status FROM users")) {
+              const supplied = String(values[0]);
+              return supplied === "expert@example.com" || supplied === "+989121234567"
+                ? storedUser
+                : null;
+            }
+            return null;
+          },
+          run: async () => ({ success: true, meta: { changes: 1 } }),
+        }),
+      }),
+    } as unknown as D1Database;
+    const testEnv = { ...authReadyEnv, DB: db } as unknown as Env;
+    const request = (identifier: string) => app.request(
+      "/api/auth/salt",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier }),
+      },
+      testEnv,
+    );
+
+    const emailResponse = await request("Expert@Example.com");
+    const mobileResponse = await request("+989121234567");
+    expect(emailResponse.status).toBe(200);
+    expect(mobileResponse.status).toBe(200);
+    const emailPayload = await emailResponse.json() as { salt: string };
+    const mobilePayload = await mobileResponse.json() as { salt: string };
+    expect(emailPayload.salt).toBe(mobilePayload.salt);
+    await expect(getDummyPasswordSalt("expert@example.com", pepper))
+      .resolves.toBe(emailPayload.salt);
+  });
+
   it("validates AUTH_PEPPER and generates stable opaque dummy salts", async () => {
     const pepper = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     expect(isValidAuthPepper(pepper)).toBe(true);

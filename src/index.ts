@@ -7,6 +7,7 @@ import {
   createSession,
   expiredSessionCookie,
   getSessionUser,
+  getCanonicalPasswordIdentifier,
   getDummyPasswordSalt,
   hashPasswordVerifier,
   isValidAuthPepper,
@@ -350,13 +351,17 @@ app.post("/api/auth/salt", async (c) => {
   }
 
   const user = await c.env.DB.prepare(
-    "SELECT id, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
+    "SELECT id, email, mobile, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
   ).bind(normalized, identifier).first<{
-    id: string; status: string;
+    id: string; email: string | null; mobile: string | null; status: string;
   }>();
-  // The same pepper-derived salt is returned for known and unknown identifiers.
-  // This avoids account-enumeration through the salt endpoint.
-  const salt = await getDummyPasswordSalt(normalized, c.env.AUTH_PEPPER);
+  // Accounts with both email and mobile use the same canonical password salt
+  // for either login alias. Unknown identifiers still receive a deterministic
+  // pepper-derived dummy salt, so repeated requests do not reveal account state.
+  const passwordIdentifier = user?.status === "ACTIVE"
+    ? getCanonicalPasswordIdentifier(user.email, user.mobile, normalized)
+    : normalized;
+  const salt = await getDummyPasswordSalt(passwordIdentifier, c.env.AUTH_PEPPER);
 
   const challengeId = crypto.randomUUID();
   const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
