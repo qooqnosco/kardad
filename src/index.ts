@@ -126,7 +126,7 @@ app.use("/api/*", async (c, next) => {
 
 app.get("/", (c) =>
   c.json({
-    service: "kardad-api",
+    service: "kardad",
     status: "scaffold",
     message: "API foundation is running; business workflows are not enabled yet.",
   }),
