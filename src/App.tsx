@@ -113,7 +113,7 @@ async function responseError(response: Response): Promise<string> {
 
 async function fetchCurrentUser(): Promise<AuthUser> {
   const response = await fetch("/api/auth/me", { credentials: "same-origin" });
-  if (!response.ok) throw new Error("SESSION_UNAVAILABLE");
+  if (!response.ok) throw new Error("نشست معتبر دریافت نشد. دوباره وارد شوید.");
   const body = await response.json() as { user: AuthUser };
   return body.user;
 }
@@ -390,6 +390,7 @@ function App() {
   }
 
   async function handleSelectCase(caseId: string) {
+    setActive("cases");
     setSelectedCase(null);
     setDetailError("");
     setIsLoadingDetail(true);
