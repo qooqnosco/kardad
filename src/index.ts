@@ -29,7 +29,10 @@ export const createCaseSchema = z.object({
   caseSubject: z.string().trim().max(1000).optional(),
   appointmentDate: z.iso.date().optional(),
   dueDate: z.iso.date().optional(),
-}).strict();
+}).strict().refine(
+  (input) => !input.appointmentDate || !input.dueDate || input.dueDate >= input.appointmentDate,
+  { path: ["dueDate"], message: "Due date must not precede the appointment date." },
+);
 
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
   const result = await db.prepare(
@@ -279,7 +282,7 @@ app.get("/api/cases", async (c) => {
         "SELECT id, case_number, authority_name, authority_branch, case_subject, received_at, due_date, status, created_at FROM expert_cases ORDER BY received_at DESC LIMIT ? OFFSET ?",
       ).bind(limit, offset).all()
     : await c.env.DB.prepare(
-        `SELECT ec.id, ec.case_number, ec.authority_name, ec.authority_branch, ec.case_subject,
+        `SELECT DISTINCT ec.id, ec.case_number, ec.authority_name, ec.authority_branch, ec.case_subject,
                 ec.received_at, ec.due_date, ec.status, ec.created_at
          FROM expert_cases ec
          INNER JOIN case_assignments ca ON ca.case_id = ec.id
@@ -363,7 +366,7 @@ app.get("/api/cases/:caseId", async (c) => {
         "SELECT id, case_number, authority_name, authority_branch, employer_id, case_subject, appointment_date, received_at, due_date, status, created_at, updated_at FROM expert_cases WHERE id = ? LIMIT 1",
       ).bind(caseId).first()
     : await c.env.DB.prepare(
-        `SELECT ec.id, ec.case_number, ec.authority_name, ec.authority_branch, ec.employer_id,
+        `SELECT DISTINCT ec.id, ec.case_number, ec.authority_name, ec.authority_branch, ec.employer_id,
                 ec.case_subject, ec.appointment_date, ec.received_at, ec.due_date, ec.status,
                 ec.created_at, ec.updated_at
          FROM expert_cases ec
