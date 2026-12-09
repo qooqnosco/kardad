@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import app from "../src/index";
+import app, { bootstrapSaltSchema } from "../src/index";
 import {
+  getCanonicalPasswordIdentifier,
   getDummyPasswordSalt,
   getStoredPasswordSalt,
   hashPasswordVerifier,
@@ -32,6 +33,14 @@ const authReadyEnv = {
 } as Env;
 
 describe("authentication boundary", () => {
+  it("accepts either bootstrap identifier and normalizes blank optional fields", () => {
+    expect(bootstrapSaltSchema.safeParse({ email: "admin@example.invalid", mobile: "" }).success).toBe(true);
+    expect(bootstrapSaltSchema.safeParse({ email: "", mobile: "+989121234567" }).success).toBe(true);
+    expect(bootstrapSaltSchema.safeParse({ email: "", mobile: "989121234567" }).success).toBe(true);
+    expect(bootstrapSaltSchema.safeParse({ email: "", mobile: "" }).success).toBe(false);
+    expect(bootstrapSaltSchema.safeParse({ email: "admin@example.invalid", mobile: "+989121234567" }).success).toBe(true);
+  });
+
   it("encrypts password verifiers at rest and verifies one-time challenge proofs", async () => {
     const userId = "00000000-0000-4000-8000-000000000001";
     const otherUserId = "00000000-0000-4000-8000-000000000002";
@@ -55,6 +64,24 @@ describe("authentication boundary", () => {
     await expect(verifyLoginProof(otherUserId, encoded, identifier, challengeId, nonce, proof, pepper)).resolves.toBe(false);
     await expect(verifyLoginProof(userId, encoded, identifier, challengeId, nonce, proof, "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).resolves.toBe(false);
     await expect(verifyLoginProof(userId, encoded, identifier, challengeId, nonce, "not-a-proof", pepper)).resolves.toBe(false);
+  });
+
+  it("uses the same canonical salt identifier for email and mobile aliases", async () => {
+    const fromEmail = getCanonicalPasswordIdentifier(
+      "Expert@Example.com",
+      "+989121234567",
+      "Expert@Example.com",
+    );
+    const fromMobile = getCanonicalPasswordIdentifier(
+      "Expert@Example.com",
+      "+989121234567",
+      "+989121234567",
+    );
+    expect(fromEmail).toBe("expert@example.com");
+    expect(fromMobile).toBe(fromEmail);
+    const pepper = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    await expect(getDummyPasswordSalt(fromEmail, pepper))
+      .resolves.toBe(await getDummyPasswordSalt(fromMobile, pepper));
   });
 
   it("validates AUTH_PEPPER and generates stable opaque dummy salts", async () => {

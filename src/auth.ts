@@ -140,6 +140,17 @@ export function getStoredPasswordSalt(stored: string | null): string | null {
   return parsePasswordHash(stored)?.salt ?? null;
 }
 
+export function getCanonicalPasswordIdentifier(
+  email: string | null | undefined,
+  mobile: string | null | undefined,
+  suppliedIdentifier: string,
+): string {
+  if (email?.trim()) return email.trim().toLowerCase();
+  if (mobile?.trim()) return mobile.trim();
+  const fallback = suppliedIdentifier.trim();
+  return fallback.includes("@") ? fallback.toLowerCase() : fallback;
+}
+
 export async function getDummyPasswordSalt(identifier: string, pepper: string): Promise<string> {
   const digest = fromBase64Url(await hmacDigest(pepper, `kardad-login-salt-v1\\n${identifier}`));
   return toBase64Url(digest.slice(0, PASSWORD_SALT_BYTES));

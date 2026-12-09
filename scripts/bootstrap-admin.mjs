@@ -121,7 +121,10 @@ async function main() {
       "Content-Type": "application/json",
       "X-Kardad-Bootstrap-Secret": bootstrapSecret,
     },
-    body: JSON.stringify({ email, mobile }),
+    body: JSON.stringify({
+      ...(email ? { email } : {}),
+      ...(mobile ? { mobile } : {}),
+    }),
     redirect: "error",
   });
   const saltPayload = await saltResponse.json().catch(() => ({}));

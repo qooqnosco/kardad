@@ -82,6 +82,17 @@ const passwordMaterialSchema = z.object({
   verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 }).strict().refine((material) => isValidPasswordMaterial(material.salt, material.verifier));
 
+export const bootstrapSaltSchema = z.object({
+  email: z.preprocess(
+    (value) => typeof value === "string" && !value.trim() ? undefined : value,
+    z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
+  ),
+  mobile: z.preprocess(
+    (value) => typeof value === "string" && !value.trim() ? undefined : value,
+    z.string().trim().regex(/^\+?[0-9]{8,20}$/).optional(),
+  ),
+}).strict().refine((value) => Boolean(value.email || value.mobile));
+
 export const acceptInvitationSchema = z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/),
   salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
@@ -234,10 +245,7 @@ app.post("/api/auth/bootstrap/salt", async (c) => {
   let body: unknown;
   try { body = await c.req.json(); }
   catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
-  const parsed = z.object({
-    email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
-    mobile: z.string().trim().regex(/^\+?[0-9]{8,20}$/).optional(),
-  }).strict().refine((value) => Boolean(value.email || value.mobile)).safeParse(body);
+  const parsed = bootstrapSaltSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
   const identifier = parsed.data.email || parsed.data.mobile!;
   const salt = await getDummyPasswordSalt(identifier, c.env.AUTH_PEPPER);
