@@ -376,3 +376,12 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .question-create-form, .answer-form { padding: 12px; }
 }
 
+.response-history { margin-top: 11px; border: 1px solid #e9eef2; border-radius: 8px; background: #fbfcfd; }
+.response-history summary { cursor: pointer; padding: 9px 11px; color: #64809a; font-size: 9px; font-weight: 700; }
+.response-history-list { padding: 0 11px 11px; display: flex; flex-direction: column; gap: 9px; }
+.response-history-item { border-top: 1px solid #edf0f3; padding-top: 9px; }
+.response-history-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.response-history-meta strong { color: #687b8f; font-size: 9px; }
+.response-history-meta span { color: #9aa3ae; font-size: 8px; }
+.response-history-item p { margin: 7px 0 0; color: #687789; font-size: 9px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+
