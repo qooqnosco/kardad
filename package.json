@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "cf-typegen": "wrangler types",
-    "typecheck": "wrangler types && tsc --noEmit",
+    "typecheck": "wrangler types && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply kardad-db --local",
     "db:remote": "wrangler d1 migrations apply kardad-db --remote",
