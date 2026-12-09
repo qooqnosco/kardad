@@ -225,6 +225,15 @@ async function responseError(response: Response): Promise<string> {
   if (code === "INVITATION_ALREADY_ACTIVE") {
     return "برای این مشخصات یک دعوت فعال وجود دارد.";
   }
+  if (code === "LEAD_TRANSFER_REQUIRED") {
+    return "کارشناس مسئول را نمی‌توان بدون جایگزین لغو کرد؛ ابتدا مسئول جدید را تخصیص دهید.";
+  }
+  if (code === "ASSIGNEE_NOT_FOUND" || code === "ASSIGNEE_ROLE_MISMATCH") {
+    return "کاربر انتخاب‌شده فعال نیست یا نقش سازمانی لازم را ندارد.";
+  }
+  if (code === "CASE_ASSIGNMENT_CONFLICT") {
+    return "این تخصیص تکراری یا با مسئول فعلی پرونده در تعارض است.";
+  }
   if (code === "LINKED_WORKER_NOT_FOUND" || code === "LINKED_EMPLOYER_NOT_FOUND") {
     return "شخص یا کارفرمای پیوندشده در سامانه یافت نشد.";
   }
@@ -1322,7 +1331,11 @@ function App() {
                                 <small>تخصیص: {formatDate(item.assigned_at)} · توسط {item.assigned_by_name}</small>
                               </div>
                               {selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
-                                <button className="text-button revoke-invite" type="button" onClick={() => void revokeAssignment(item.id)}>لغو</button>
+                                item.assignment_role === "LEAD_EXPERT" ? (
+                                  <span className="assignment-transfer-hint">با تعیین مسئول جدید جایگزین می‌شود</span>
+                                ) : (
+                                  <button className="text-button revoke-invite" type="button" onClick={() => void revokeAssignment(item.id)}>لغو</button>
+                                )
                               )}
                             </article>
                           ))}
