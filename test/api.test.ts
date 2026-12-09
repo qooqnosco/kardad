@@ -26,6 +26,10 @@ describe("API foundation", () => {
       status: "scaffold",
     });
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+    expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
   });
 
   it("reports database connectivity from the health endpoint", async () => {
