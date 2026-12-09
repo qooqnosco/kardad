@@ -88,6 +88,27 @@ type StaffInvitation = {
   invited_by_name: string;
 };
 
+type AssignableUser = {
+  id: string;
+  displayName: string;
+  email: string | null;
+  mobile: string | null;
+  status: string;
+  roles: string[];
+};
+
+type CaseAssignment = {
+  id: string;
+  user_id: string;
+  display_name: string;
+  email: string | null;
+  mobile: string | null;
+  assignment_role: "LEAD_EXPERT" | "CONTRIBUTOR" | "REVIEWER";
+  assigned_at: string;
+  revoked_at: string | null;
+  assigned_by_name: string;
+};
+
 type ResponseRevision = {
   id: string;
   question_id: string;
@@ -138,6 +159,12 @@ const partyRoleLabels: Record<PartyRole, string> = {
   RESPONDENT: "خوانده",
   THIRD_PARTY: "شخص ثالث",
   OTHER: "سایر",
+};
+
+const assignmentRoleLabels: Record<CaseAssignment["assignment_role"], string> = {
+  LEAD_EXPERT: "کارشناس مسئول",
+  CONTRIBUTOR: "کارشناس همکار",
+  REVIEWER: "بازبین",
 };
 
 const questionStatusLabels: Record<string, string> = {
@@ -661,6 +688,14 @@ function App() {
     partyRole: "CLAIMANT",
     displayName: "",
   });
+  const [assignments, setAssignments] = useState<CaseAssignment[]>([]);
+  const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
+  const [isLoadingAssignments, setIsLoadingAssignments] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
+  const [assignmentFeedback, setAssignmentFeedback] = useState("");
+  const [isSavingAssignment, setIsSavingAssignment] = useState(false);
+  const [assignmentUserId, setAssignmentUserId] = useState("");
+  const [assignmentRole, setAssignmentRole] = useState<CaseAssignment["assignment_role"]>("LEAD_EXPERT");
 
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
   const groups = [...new Set(modules.map((item) => item.group))];
@@ -859,6 +894,73 @@ function App() {
     }
   }
 
+  async function refreshAssignments(caseId: string) {
+    if (!isAdmin) return;
+    setIsLoadingAssignments(true);
+    setAssignmentError("");
+    try {
+      const [assignmentResponse, userResponse] = await Promise.all([
+        fetch(`/api/cases/${encodeURIComponent(caseId)}/assignments`, { credentials: "same-origin" }),
+        fetch("/api/admin/assignable-users", { credentials: "same-origin" }),
+      ]);
+      if (!assignmentResponse.ok) throw new Error(await responseError(assignmentResponse));
+      if (!userResponse.ok) throw new Error(await responseError(userResponse));
+      const [assignmentBody, userBody] = await Promise.all([
+        assignmentResponse.json() as Promise<{ assignments: CaseAssignment[] }>,
+        userResponse.json() as Promise<{ users: AssignableUser[] }>,
+      ]);
+      setAssignments(assignmentBody.assignments);
+      setAssignableUsers(userBody.users);
+      if (!assignmentUserId && userBody.users.length) setAssignmentUserId(userBody.users[0].id);
+    } catch (reason) {
+      setAssignmentError(reason instanceof Error ? reason.message : "دریافت تخصیص‌ها ناموفق بود.");
+      setAssignments([]);
+      setAssignableUsers([]);
+    } finally {
+      setIsLoadingAssignments(false);
+    }
+  }
+
+  async function handleAssignUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCase || !assignmentUserId) return;
+    setIsSavingAssignment(true);
+    setAssignmentError("");
+    setAssignmentFeedback("");
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(selectedCase.id)}/assignments`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: assignmentUserId, assignmentRole }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      setAssignmentFeedback(assignmentRole === "LEAD_EXPERT" ? "کارشناس مسئول پرونده به‌روزرسانی شد." : "تخصیص جدید ثبت شد.");
+      await refreshAssignments(selectedCase.id);
+    } catch (reason) {
+      setAssignmentError(reason instanceof Error ? reason.message : "ثبت تخصیص انجام نشد.");
+    } finally {
+      setIsSavingAssignment(false);
+    }
+  }
+
+  async function revokeAssignment(assignmentId: string) {
+    if (!selectedCase) return;
+    setAssignmentError("");
+    setAssignmentFeedback("");
+    try {
+      const response = await fetch(
+        `/api/cases/${encodeURIComponent(selectedCase.id)}/assignments/${encodeURIComponent(assignmentId)}`,
+        { method: "DELETE", credentials: "same-origin" },
+      );
+      if (!response.ok) throw new Error(await responseError(response));
+      setAssignmentFeedback("تخصیص لغو شد و سابقه آن حفظ شد.");
+      await refreshAssignments(selectedCase.id);
+    } catch (reason) {
+      setAssignmentError(reason instanceof Error ? reason.message : "لغو تخصیص ناموفق بود.");
+    }
+  }
+
   async function refreshParties(caseId: string) {
     setIsLoadingParties(true);
     setPartyError("");
@@ -967,13 +1069,21 @@ function App() {
     setPartyCanWrite(false);
     setPartyError("");
     setPartyFeedback("");
+    setAssignments([]);
+    setAssignableUsers([]);
+    setAssignmentError("");
+    setAssignmentFeedback("");
     setIsLoadingDetail(true);
     try {
       const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, { credentials: "same-origin" });
       if (!response.ok) throw new Error(await responseError(response));
       const body = await response.json() as { case: CaseRecord };
       setSelectedCase(body.case);
-      await Promise.all([refreshQuestions(caseId), refreshParties(caseId)]);
+      await Promise.all([
+        refreshQuestions(caseId),
+        refreshParties(caseId),
+        isAdmin ? refreshAssignments(caseId) : Promise.resolve(),
+      ]);
     } catch (error) {
       setDetailError(error instanceof Error ? error.message : "دریافت جزئیات پرونده ناموفق بود.");
     } finally {
@@ -1148,6 +1258,80 @@ function App() {
                     <div><span>وضعیت</span><strong>{statusLabels[selectedCase.status] ?? selectedCase.status}</strong></div>
                     <div className="detail-wide"><span>موضوع</span><strong>{selectedCase.case_subject || "—"}</strong></div>
                   </div>
+                  {isAdmin && (
+                    <section className="assignment-section" aria-labelledby="assignments-title">
+                      <div className="card-heading">
+                        <div>
+                          <h2 id="assignments-title">تخصیص کارشناسان پرونده</h2>
+                          <p>مدیریت کارشناس مسئول، همکار و بازبین؛ فقط مدیر سامانه می‌تواند تخصیص را تغییر دهد.</p>
+                        </div>
+                      </div>
+                      {assignmentFeedback && <div className="form-success" role="status">{assignmentFeedback}</div>}
+                      {assignmentError && <div className="form-error inline-error" role="alert">{assignmentError}</div>}
+                      {selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
+                        <form className="assignment-form" onSubmit={handleAssignUser}>
+                          <div className="field">
+                            <label htmlFor="assignment-user">کاربر فعال</label>
+                            <select
+                              id="assignment-user"
+                              value={assignmentUserId}
+                              onChange={(event) => setAssignmentUserId(event.target.value)}
+                              required
+                            >
+                              {assignableUsers.length === 0 && <option value="">کاربر قابل تخصیص وجود ندارد</option>}
+                              {assignableUsers
+                                .filter((item) => assignmentRole === "REVIEWER" ? item.roles.includes("REVIEWER") : item.roles.includes("EXPERT"))
+                                .map((item) => (
+                                  <option value={item.id} key={item.id}>
+                                    {item.displayName} · {item.roles.map((role) => role === "EXPERT" ? "کارشناس" : "بازبین").join("، ")}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                          <div className="field">
+                            <label htmlFor="assignment-role">نقش در پرونده</label>
+                            <select
+                              id="assignment-role"
+                              value={assignmentRole}
+                              onChange={(event) => setAssignmentRole(event.target.value as CaseAssignment["assignment_role"])}
+                            >
+                              <option value="LEAD_EXPERT">کارشناس مسئول</option>
+                              <option value="CONTRIBUTOR">کارشناس همکار</option>
+                              <option value="REVIEWER">بازبین</option>
+                            </select>
+                          </div>
+                          <div className="form-actions">
+                            <button className="primary-button" type="submit" disabled={isSavingAssignment || !assignmentUserId || !assignableUsers.some((item) => item.id === assignmentUserId && item.roles.includes(assignmentRole === "REVIEWER" ? "REVIEWER" : "EXPERT"))}>
+                              {isSavingAssignment ? "در حال ثبت..." : "ثبت تخصیص"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                      {isLoadingAssignments ? (
+                        <div className="inline-loading">در حال دریافت تخصیص‌ها...</div>
+                      ) : assignments.filter((item) => !item.revoked_at).length === 0 ? (
+                        <div className="question-empty">هیچ تخصیص فعالی ثبت نشده است.</div>
+                      ) : (
+                        <div className="staff-list">
+                          {assignments.filter((item) => !item.revoked_at).map((item) => (
+                            <article className="staff-row" key={item.id}>
+                              <div className="party-avatar" aria-hidden="true">ک</div>
+                              <div className="party-info">
+                                <strong>{item.display_name}</strong>
+                                <span>{assignmentRoleLabels[item.assignment_role]} · {item.email || item.mobile || "بدون راه ارتباطی"}</span>
+                                <small>تخصیص: {formatDate(item.assigned_at)} · توسط {item.assigned_by_name}</small>
+                              </div>
+                              {selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
+                                <button className="text-button revoke-invite" type="button" onClick={() => void revokeAssignment(item.id)}>لغو</button>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                      <p className="privacy-note">برای هر پرونده حداکثر یک کارشناس مسئول فعال وجود دارد. با تعیین مسئول جدید، مسئول قبلی به‌صورت تاریخ‌دار لغو می‌شود.</p>
+                    </section>
+                  )}
+
                   <section className="parties-section" aria-labelledby="parties-title">
                     <div className="card-heading">
                       <div>
