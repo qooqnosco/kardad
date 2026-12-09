@@ -136,10 +136,14 @@ app.use("*", async (c, next) => {
   await next();
 
   c.header("X-Request-Id", requestId);
+  c.header("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; frame-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; upgrade-insecure-requests");
+  c.header("Strict-Transport-Security", "max-age=31536000");
   c.header("X-Content-Type-Options", "nosniff");
   c.header("X-Frame-Options", "DENY");
   c.header("Referrer-Policy", "no-referrer");
   c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  c.header("Cross-Origin-Resource-Policy", "same-origin");
+  c.header("X-Permitted-Cross-Domain-Policies", "none");
   c.header("Cache-Control", "no-store");
 });
 
