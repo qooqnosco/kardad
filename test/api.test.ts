@@ -7,14 +7,15 @@ const healthyDb = {
   }),
 } as unknown as D1Database;
 
-const makeEnv = (db: D1Database, allowedOrigins = ""): Env => ({
-  DB: db,
-  APP_ENV: "test",
-  ALLOWED_ORIGINS: allowedOrigins,
-  ASSETS: {
-    fetch: async () => new Response(null, { status: 404 }),
-  } as Fetcher,
-});
+const makeEnv = (db: D1Database, allowedOrigins = ""): Env =>
+  ({
+    DB: db,
+    APP_ENV: "development",
+    ALLOWED_ORIGINS: allowedOrigins,
+    ASSETS: {
+      fetch: async () => new Response(null, { status: 404 }),
+    } as unknown as Fetcher,
+  }) as unknown as Env;
 
 describe("API foundation", () => {
   it("returns the service scaffold at the root", async () => {
