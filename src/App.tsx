@@ -67,6 +67,27 @@ type PartyForm = {
   displayName: string;
 };
 
+type AdminUser = {
+  id: string;
+  displayName: string;
+  email: string | null;
+  mobile: string | null;
+  status: string;
+  createdAt: string;
+  roles: { code: string; title: string }[];
+};
+
+type StaffInvitation = {
+  id: string;
+  email: string | null;
+  mobile: string | null;
+  display_name: string;
+  role_code: "EXPERT" | "REVIEWER";
+  expires_at: string;
+  created_at: string;
+  invited_by_name: string;
+};
+
 type ResponseRevision = {
   id: string;
   question_id: string;
@@ -168,6 +189,15 @@ async function responseError(response: Response): Promise<string> {
   if (code === "CASE_NOT_FOUND" || code === "QUESTION_NOT_FOUND") {
     return "پرونده یا پرسش یافت نشد، یا دسترسی لازم را ندارید.";
   }
+  if (code === "INVITATION_INVALID_OR_EXPIRED" || code === "INVITATION_ALREADY_USED") {
+    return "پیوند دعوت معتبر نیست، منقضی شده یا قبلاً استفاده شده است.";
+  }
+  if (code === "USER_ALREADY_EXISTS") {
+    return "برای این رایانامه یا شماره همراه حساب کاربری وجود دارد.";
+  }
+  if (code === "INVITATION_ALREADY_ACTIVE") {
+    return "برای این مشخصات یک دعوت فعال وجود دارد.";
+  }
   if (code === "LINKED_WORKER_NOT_FOUND" || code === "LINKED_EMPLOYER_NOT_FOUND") {
     return "شخص یا کارفرمای پیوندشده در سامانه یافت نشد.";
   }
@@ -265,6 +295,293 @@ function LoginScreen({
   );
 }
 
+function InvitationScreen({
+  token,
+  onAccept,
+  onBack,
+  busy,
+  error,
+}: {
+  token: string;
+  onAccept: (password: string) => Promise<void>;
+  onBack: () => void;
+  busy: boolean;
+  error: string;
+}) {
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (password !== confirmation) return;
+    await onAccept(password);
+  }
+
+  return (
+    <main className="auth-layout">
+      <section className="auth-card" aria-labelledby="invite-title">
+        <Brand />
+        <div className="auth-intro">
+          <span className="eyebrow">دعوت اختصاصی کارداد</span>
+          <h1 id="invite-title">تکمیل عضویت</h1>
+          <p>برای فعال‌سازی حساب دعوت‌شده، یک گذرواژه قوی تعیین کنید.</p>
+        </div>
+        <form className="auth-form" onSubmit={submit}>
+          <label htmlFor="invite-password">گذرواژه جدید</label>
+          <input
+            id="invite-password"
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="new-password"
+            minLength={14}
+            maxLength={128}
+            required
+          />
+          <label htmlFor="invite-confirmation">تکرار گذرواژه</label>
+          <input
+            id="invite-confirmation"
+            type="password"
+            value={confirmation}
+            onChange={(event) => setConfirmation(event.target.value)}
+            autoComplete="new-password"
+            minLength={14}
+            maxLength={128}
+            required
+          />
+          {password && confirmation && password !== confirmation && (
+            <div className="form-error" role="alert">دو گذرواژه یکسان نیستند.</div>
+          )}
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <button className="primary-button auth-submit" type="submit" disabled={busy || password.length < 14 || password !== confirmation}>
+            {busy ? "در حال فعال‌سازی..." : "فعال‌سازی حساب"}
+          </button>
+        </form>
+        <div className="auth-note">
+          پیوند دعوت یک‌بارمصرف است و پس از ۷۲ ساعت منقضی می‌شود. آن را با دیگران به اشتراک نگذارید.
+        </div>
+        <button className="text-button invite-back" type="button" onClick={onBack}>بازگشت به ورود</button>
+      </section>
+    </main>
+  );
+}
+
+function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [roleCode, setRoleCode] = useState<"EXPERT" | "REVIEWER">("EXPERT");
+
+  async function refresh() {
+    if (!isAdmin) return;
+    setIsLoading(true);
+    setError("");
+    try {
+      const [userResponse, invitationResponse] = await Promise.all([
+        fetch("/api/admin/users", { credentials: "same-origin" }),
+        fetch("/api/admin/invitations", { credentials: "same-origin" }),
+      ]);
+      if (!userResponse.ok) throw new Error(await responseError(userResponse));
+      if (!invitationResponse.ok) throw new Error(await responseError(invitationResponse));
+      const [userBody, invitationBody] = await Promise.all([
+        userResponse.json() as Promise<{ users: AdminUser[] }>,
+        invitationResponse.json() as Promise<{ invitations: StaffInvitation[] }>,
+      ]);
+      setUsers(userBody.users);
+      setInvitations(invitationBody.invitations);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "دریافت فهرست کاربران ناموفق بود.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, [isAdmin]);
+
+  async function createInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    setFeedback("");
+    setError("");
+    setInviteUrl("");
+    try {
+      const response = await fetch("/api/admin/invitations", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: displayName.trim(),
+          email: email.trim() || undefined,
+          mobile: mobile.trim() || undefined,
+          roleCode,
+        }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      const body = await response.json() as { inviteUrl: string };
+      setInviteUrl(body.inviteUrl);
+      setDisplayName("");
+      setEmail("");
+      setMobile("");
+      setFeedback("دعوت ایجاد شد. پیوند را فقط از طریق یک کانال امن برای فرد موردنظر بفرستید.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "ایجاد دعوت ناموفق بود.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function revokeInvitation(invitationId: string) {
+    setError("");
+    setFeedback("");
+    try {
+      const response = await fetch(`/api/admin/invitations/${encodeURIComponent(invitationId)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      setFeedback("دعوت لغو شد.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "لغو دعوت ناموفق بود.");
+    }
+  }
+
+  async function copyInviteUrl() {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setFeedback("پیوند دعوت کپی شد؛ آن را محرمانه نگه دارید.");
+    } catch {
+      setFeedback("کپی خودکار ممکن نشد؛ پیوند را از کادر انتخاب و کپی کنید.");
+    }
+  }
+
+  if (!isAdmin) {
+    return (
+      <section className="content-card module-placeholder">
+        <h2>دسترسی محدود</h2>
+        <p>مدیریت کاربران و دعوت اعضا فقط در اختیار مدیر سامانه است.</p>
+      </section>
+    );
+  }
+
+  return (
+    <div className="admin-users-layout">
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {feedback && <div className="form-success" role="status">{feedback}</div>}
+      <section className="content-card">
+        <div className="card-heading">
+          <div>
+            <h2>دعوت کارشناس یا بازبین</h2>
+            <p>حساب عمومی ساخته نمی‌شود؛ دعوت اختصاصی تا ۷۲ ساعت اعتبار دارد.</p>
+          </div>
+        </div>
+        <form className="admin-invite-form" onSubmit={createInvitation}>
+          <div className="case-form-grid">
+            <div className="field">
+              <label htmlFor="invite-display-name">نام و نام خانوادگی *</label>
+              <input id="invite-display-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} minLength={2} maxLength={120} required />
+            </div>
+            <div className="field">
+              <label htmlFor="invite-role">نقش</label>
+              <select id="invite-role" value={roleCode} onChange={(event) => setRoleCode(event.target.value as "EXPERT" | "REVIEWER")}>
+                <option value="EXPERT">کارشناس</option>
+                <option value="REVIEWER">بازبین</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="invite-email">رایانامه</label>
+              <input id="invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} />
+            </div>
+            <div className="field">
+              <label htmlFor="invite-mobile">شماره همراه بین‌المللی</label>
+              <input id="invite-mobile" type="tel" value={mobile} onChange={(event) => setMobile(event.target.value)} placeholder="+989121234567" maxLength={16} />
+            </div>
+          </div>
+          <p className="privacy-note">حداقل یکی از رایانامه یا شماره همراه باید وارد شود. سامانه هنوز پیامک یا ایمیل ارسال نمی‌کند؛ مدیر باید پیوند یک‌بارمصرف را دستی و از کانال امن به فرد دعوت‌شده تحویل دهد.</p>
+          <div className="form-actions">
+            <button className="primary-button" type="submit" disabled={isSaving || displayName.trim().length < 2 || (!email.trim() && !mobile.trim())}>
+              {isSaving ? "در حال ایجاد دعوت..." : "ایجاد پیوند دعوت"}
+            </button>
+          </div>
+        </form>
+        {inviteUrl && (
+          <div className="invite-link-panel">
+            <label htmlFor="generated-invite-link">پیوند محرمانه دعوت</label>
+            <div className="invite-link-row">
+              <input id="generated-invite-link" value={inviteUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
+              <button className="secondary-button" type="button" onClick={copyInviteUrl}>کپی پیوند</button>
+            </div>
+            <small>این پیوند فقط یک بار نمایش داده می‌شود. در سوابق سامانه فقط هش توکن نگهداری می‌شود.</small>
+          </div>
+        )}
+      </section>
+
+      <section className="content-card">
+        <div className="card-heading">
+          <div>
+            <h2>کاربران سامانه</h2>
+            <p>{users.length} حساب ثبت‌شده</p>
+          </div>
+          <button className="text-button" type="button" onClick={() => void refresh()} disabled={isLoading}>بروزرسانی</button>
+        </div>
+        {isLoading ? <div className="inline-loading">در حال دریافت کاربران...</div> : users.length === 0 ? (
+          <div className="question-empty">هنوز حساب کاربری دیگری ایجاد نشده است.</div>
+        ) : (
+          <div className="staff-list">
+            {users.map((item) => (
+              <article className="staff-row" key={item.id}>
+                <div className="party-avatar" aria-hidden="true">{item.displayName.slice(0, 1) || "ک"}</div>
+                <div className="party-info">
+                  <strong>{item.displayName}</strong>
+                  <span>{item.email || item.mobile || "بدون راه ارتباطی"}</span>
+                  <small>{item.roles.map((role) => role.title).join("، ") || "بدون نقش"}</small>
+                </div>
+                <span className={`staff-status ${item.status === "ACTIVE" ? "staff-active" : ""}`}>{item.status === "ACTIVE" ? "فعال" : item.status}</span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="content-card">
+        <div className="card-heading">
+          <div>
+            <h2>دعوت‌های فعال</h2>
+            <p>پیوندهای استفاده‌نشده که هنوز منقضی نشده‌اند</p>
+          </div>
+        </div>
+        {invitations.length === 0 ? (
+          <div className="question-empty">دعوت فعالی وجود ندارد.</div>
+        ) : (
+          <div className="staff-list">
+            {invitations.map((item) => (
+              <article className="staff-row" key={item.id}>
+                <div className="party-avatar" aria-hidden="true">✉</div>
+                <div className="party-info">
+                  <strong>{item.display_name}</strong>
+                  <span>{item.email || item.mobile} · {item.role_code === "EXPERT" ? "کارشناس" : "بازبین"}</span>
+                  <small>انقضا: {formatDate(item.expires_at)}</small>
+                </div>
+                <button className="text-button revoke-invite" type="button" onClick={() => void revokeInvitation(item.id)}>لغو دعوت</button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function CaseList({
   cases,
   onSelect,
@@ -302,6 +619,13 @@ function CaseList({
 }
 
 function App() {
+  const [inviteToken, setInviteToken] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const match = window.location.hash.match(/^#invite=([a-f0-9]{64})$/);
+    return match?.[1] ?? null;
+  });
+  const [isAcceptingInvite, setIsAcceptingInvite] = useState(false);
+  const [inviteError, setInviteError] = useState("");
   const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authError, setAuthError] = useState("");
@@ -343,7 +667,14 @@ function App() {
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
   const groups = [...new Set(modules.map((item) => item.group))];
   const canCreateCase = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN" || role.code === "EXPERT"));
+  const isAdmin = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN"));
   const openCases = cases.filter((record) => record.status === "OPEN" || record.status === "IN_PROGRESS").length;
+
+  useEffect(() => {
+    if (inviteToken && window.location.hash) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, [inviteToken]);
 
   useEffect(() => {
     let activeEffect = true;
@@ -386,6 +717,30 @@ function App() {
       activeEffect = false;
     };
   }, [authStatus, user]);
+
+  async function handleAcceptInvitation(password: string) {
+    if (!inviteToken) return;
+    setIsAcceptingInvite(true);
+    setInviteError("");
+    try {
+      const response = await fetch("/api/auth/accept-invitation", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: inviteToken, password }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      const currentUser = await fetchCurrentUser();
+      setUser(currentUser);
+      setAuthStatus("authenticated");
+      setInviteToken(null);
+      setInviteError("");
+    } catch (reason) {
+      setInviteError(reason instanceof Error ? reason.message : "فعال‌سازی دعوت ناموفق بود.");
+    } finally {
+      setIsAcceptingInvite(false);
+    }
+  }
 
   async function handleLogin(identifier: string, password: string) {
     setIsLoggingIn(true);
@@ -626,6 +981,18 @@ function App() {
     } finally {
       setIsLoadingDetail(false);
     }
+  }
+
+  if (inviteToken) {
+    return (
+      <InvitationScreen
+        token={inviteToken}
+        onAccept={handleAcceptInvitation}
+        onBack={() => { setInviteToken(null); setInviteError(""); }}
+        busy={isAcceptingInvite}
+        error={inviteError}
+      />
+    );
   }
 
   if (authStatus === "loading") {
@@ -1032,7 +1399,11 @@ function App() {
             </section>
           )}
 
-          {active !== "dashboard" && active !== "cases" && (
+          {active === "users" && (
+            <AdminUsersPanel isAdmin={isAdmin} />
+          )}
+
+          {active !== "dashboard" && active !== "cases" && active !== "users" && (
             <section className="content-card module-placeholder">
               <div className="placeholder-icon" aria-hidden="true">{selectedModule.icon}</div>
               <h2>بخش «{selectedModule.title}» در حال آماده‌سازی است</h2>
