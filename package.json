@@ -12,7 +12,7 @@
     "db:remote": "wrangler d1 migrations apply kardad-db --remote",
     "test": "vitest run",
     "build": "vite build",
-    "dev:api": "wrangler dev",
+    "dev:api": "wrangler dev --var APP_ENV:development --var ALLOWED_ORIGINS:http://localhost:5173",
     "dev:ui": "vite --host 0.0.0.0"
   },
   "dependencies": {
