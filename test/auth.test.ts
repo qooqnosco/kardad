@@ -54,6 +54,22 @@ describe("authentication boundary", () => {
     await expect(response.json()).resolves.toEqual({ error: "BOOTSTRAP_UNAVAILABLE" });
   });
 
+  it("does not list cases without an authenticated session", async () => {
+    const response = await app.request("/api/cases", {}, env);
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "UNAUTHENTICATED" });
+  });
+
+  it("does not create cases without an authenticated session", async () => {
+    const response = await app.request(
+      "/api/cases",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+      env,
+    );
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "UNAUTHENTICATED" });
+  });
+
   it("rejects malformed login requests without querying the database", async () => {
     const response = await app.request(
       "/api/auth/login",
