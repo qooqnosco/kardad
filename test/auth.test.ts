@@ -5,7 +5,7 @@ import {
   getStoredPasswordSalt,
   hashPasswordVerifier,
   isValidAuthPepper,
-  verifyClientPassword,
+  verifyLoginProof,
 } from "../src/auth";
 
 const unusedDb = {
@@ -32,21 +32,29 @@ const authReadyEnv = {
 } as Env;
 
 describe("authentication boundary", () => {
-  it("stores a user-bound HMAC verifier without running PBKDF2 in the Worker", async () => {
+  it("encrypts password verifiers at rest and verifies one-time challenge proofs", async () => {
     const userId = "00000000-0000-4000-8000-000000000001";
+    const otherUserId = "00000000-0000-4000-8000-000000000002";
+    const identifier = "admin@example.invalid";
     const salt = "AAECAwQFBgcICQoLDA0ODw";
     const verifier = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
     const pepper = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const challengeId = "f42d18aa-43e1-4b20-b8b0-43bc9f1a229c";
+    const nonce = "AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+    const proof = await import("../src/password").then(({ createLoginProof }) =>
+      createLoginProof(verifier, identifier, challengeId, nonce),
+    );
     const encoded = await hashPasswordVerifier(userId, salt, verifier, pepper);
 
-    expect(encoded.startsWith("kardad-pbkdf2-sha256$600000$")).toBe(true);
-    expect(encoded.split("$")).toHaveLength(4);
+    expect(encoded.startsWith("kardad-pbkdf2-aesgcm$600000$")).toBe(true);
+    expect(encoded.split("$")).toHaveLength(5);
+    expect(encoded).not.toContain(verifier);
     expect(getStoredPasswordSalt(encoded)).toBe(salt);
-    await expect(verifyClientPassword(userId, encoded, salt, verifier, pepper)).resolves.toBe(true);
-    await expect(verifyClientPassword(userId, encoded, salt, "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", pepper)).resolves.toBe(false);
-    await expect(verifyClientPassword(userId, encoded, "AQECAwQFBgcICQoLDA0ODw", verifier, pepper)).resolves.toBe(false);
-    await expect(verifyClientPassword("00000000-0000-4000-8000-000000000002", encoded, salt, verifier, pepper)).resolves.toBe(false);
-    await expect(verifyClientPassword(userId, encoded, salt, verifier, "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).resolves.toBe(false);
+    await expect(verifyLoginProof(userId, encoded, identifier, challengeId, nonce, proof, pepper)).resolves.toBe(true);
+    await expect(verifyLoginProof(userId, encoded, identifier, challengeId, "AgECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", proof, pepper)).resolves.toBe(false);
+    await expect(verifyLoginProof(otherUserId, encoded, identifier, challengeId, nonce, proof, pepper)).resolves.toBe(false);
+    await expect(verifyLoginProof(userId, encoded, identifier, challengeId, nonce, proof, "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).resolves.toBe(false);
+    await expect(verifyLoginProof(userId, encoded, identifier, challengeId, nonce, "not-a-proof", pepper)).resolves.toBe(false);
   });
 
   it("validates AUTH_PEPPER and generates stable opaque dummy salts", async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
-import { derivePasswordMaterial } from "./password";
+import { createLoginProof, derivePasswordMaterial } from "./password";
 
 const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
@@ -794,25 +794,39 @@ function App() {
     setIsLoggingIn(true);
     setAuthError("");
     try {
+      const normalizedIdentifier = identifier.trim().includes("@")
+        ? identifier.trim().toLowerCase()
+        : identifier.trim();
       const saltResponse = await fetch("/api/auth/salt", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier }),
+        body: JSON.stringify({ identifier: normalizedIdentifier }),
       });
       if (!saltResponse.ok) throw new Error(await responseError(saltResponse));
       const saltData = await saltResponse.json() as {
         salt: string; iterations: number; algorithm: string;
+        challengeId: string; nonce: string;
       };
       if (saltData.iterations !== PASSWORD_ITERATIONS || saltData.algorithm !== "PBKDF2-SHA-256") {
         throw new Error("AUTH_CONFIGURATION_ERROR");
       }
       const material = await derivePasswordMaterial(password, saltData.salt);
+      const proof = await createLoginProof(
+        material.verifier,
+        normalizedIdentifier,
+        saltData.challengeId,
+        saltData.nonce,
+      );
       const response = await fetch("/api/auth/login", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, ...material }),
+        body: JSON.stringify({
+          identifier: normalizedIdentifier,
+          challengeId: saltData.challengeId,
+          proof,
+        }),
       });
       if (!response.ok) throw new Error(await responseError(response));
       const currentUser = await fetchCurrentUser();

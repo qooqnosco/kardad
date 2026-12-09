@@ -69,10 +69,16 @@ export function isValidPasswordMaterial(salt: string, verifier: string): boolean
     isCanonicalBase64Url(verifier, PASSWORD_VERIFIER_BYTES);
 }
 
+function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 async function hmacDigest(pepper: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
-    fromBase64Url(pepper),
+    asArrayBuffer(fromBase64Url(pepper)),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -81,24 +87,53 @@ async function hmacDigest(pepper: string, message: string): Promise<string> {
   return toBase64Url(new Uint8Array(digest));
 }
 
-async function passwordMaterialDigest(userId: string, salt: string, verifier: string, pepper: string): Promise<string> {
-  const message = `${PASSWORD_STORAGE_SCHEME}\n${PASSWORD_ITERATIONS}\n${userId}\n${salt}\n${verifier}`;
-  return hmacDigest(pepper, message);
+async function deriveVerifierEncryptionKey(userId: string, pepper: string): Promise<CryptoKey> {
+  const root = await crypto.subtle.importKey(
+    "raw",
+    asArrayBuffer(fromBase64Url(pepper)),
+    "HKDF",
+    false,
+    ["deriveKey"],
+  );
+  return crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: asArrayBuffer(encoder.encode(userId)),
+      info: asArrayBuffer(encoder.encode("kardad/password-verifier-storage/v1")),
+    },
+    root,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
 }
 
-type ParsedPasswordHash = { salt: string; digest: string };
+function passwordVerifierAad(userId: string, salt: string): Uint8Array {
+  return encoder.encode(
+    `${PASSWORD_STORAGE_SCHEME}\\n${PASSWORD_ITERATIONS}\\n${userId}\\n${salt}`,
+  );
+}
+
+type ParsedPasswordHash = {
+  salt: string;
+  iv: string;
+  ciphertext: string;
+};
 
 function parsePasswordHash(stored: string | null): ParsedPasswordHash | null {
   if (!stored) return null;
-  const [scheme, rawIterations, salt, digest, extra] = stored.split("$");
+  const [scheme, rawIterations, salt, iv, ciphertext, extra] = stored.split("$");
   if (
     extra !== undefined ||
     scheme !== PASSWORD_STORAGE_SCHEME ||
     Number(rawIterations) !== PASSWORD_ITERATIONS ||
-    !salt || !digest ||
-    !isValidPasswordMaterial(salt, digest)
+    !salt || !iv || !ciphertext ||
+    !isCanonicalBase64Url(salt, PASSWORD_SALT_BYTES) ||
+    !isCanonicalBase64Url(iv, 12) ||
+    !isCanonicalBase64Url(ciphertext, PASSWORD_VERIFIER_BYTES + 16)
   ) return null;
-  return { salt, digest };
+  return { salt, iv, ciphertext };
 }
 
 export function getStoredPasswordSalt(stored: string | null): string | null {
@@ -106,7 +141,7 @@ export function getStoredPasswordSalt(stored: string | null): string | null {
 }
 
 export async function getDummyPasswordSalt(identifier: string, pepper: string): Promise<string> {
-  const digest = fromBase64Url(await hmacDigest(pepper, `kardad-login-salt-v1\n${identifier}`));
+  const digest = fromBase64Url(await hmacDigest(pepper, `kardad-login-salt-v1\\n${identifier}`));
   return toBase64Url(digest.slice(0, PASSWORD_SALT_BYTES));
 }
 
@@ -115,27 +150,90 @@ export async function hashPasswordVerifier(
 ): Promise<string> {
   if (!isValidAuthPepper(pepper)) throw new Error("AUTH_CONFIGURATION_ERROR");
   if (!isValidPasswordMaterial(salt, verifier)) throw new Error("INVALID_PASSWORD_MATERIAL");
-  const digest = await passwordMaterialDigest(userId, salt, verifier, pepper);
-  return `${PASSWORD_STORAGE_SCHEME}$${PASSWORD_ITERATIONS}$${salt}$${digest}`;
+
+  const ivBuffer = crypto.getRandomValues(new Uint8Array(12));
+  const iv = asArrayBuffer(ivBuffer);
+  const key = await deriveVerifierEncryptionKey(userId, pepper);
+  const ciphertext = await crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv,
+      additionalData: asArrayBuffer(passwordVerifierAad(userId, salt)),
+      tagLength: 128,
+    },
+    key,
+    asArrayBuffer(fromBase64Url(verifier)),
+  );
+  return [
+    PASSWORD_STORAGE_SCHEME,
+    PASSWORD_ITERATIONS,
+    salt,
+    toBase64Url(ivBuffer),
+    toBase64Url(new Uint8Array(ciphertext)),
+  ].join("$");
 }
 
-export async function verifyClientPassword(
-  userId: string | null, stored: string | null, salt: string, verifier: string, pepper: string,
-): Promise<boolean> {
+async function decryptPasswordVerifier(
+  userId: string,
+  stored: string | null,
+  pepper: string,
+): Promise<Uint8Array | null> {
   const parsed = parsePasswordHash(stored);
-  const validMaterial = isValidPasswordMaterial(salt, verifier);
-  const safeSalt = validMaterial ? salt : DUMMY_SALT;
-  const safeVerifier = validMaterial ? verifier : DUMMY_VERIFIER;
-  const candidate = await passwordMaterialDigest(
-    userId ?? "kardad-unknown-user", safeSalt, safeVerifier, pepper,
-  );
-  if (!userId || !parsed || !validMaterial) {
-    constantTimeEqual(candidate, "A".repeat(43));
-    return false;
+  if (!parsed) return null;
+  try {
+    const key = await deriveVerifierEncryptionKey(userId, pepper);
+    const plaintext = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: asArrayBuffer(fromBase64Url(parsed.iv)),
+        additionalData: asArrayBuffer(passwordVerifierAad(userId, parsed.salt)),
+        tagLength: 128,
+      },
+      key,
+      asArrayBuffer(fromBase64Url(parsed.ciphertext)),
+    );
+    const verifier = new Uint8Array(plaintext);
+    return verifier.length === PASSWORD_VERIFIER_BYTES ? verifier : null;
+  } catch {
+    return null;
   }
-  const saltMatches = constantTimeEqual(parsed.salt, salt);
-  const digestMatches = constantTimeEqual(parsed.digest, candidate);
-  return saltMatches && digestMatches;
+}
+
+async function createProofBytes(
+  verifier: Uint8Array,
+  identifier: string,
+  challengeId: string,
+  nonce: string,
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    asArrayBuffer(verifier),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const message = `kardad-login-proof-v1\\n${identifier}\\n${challengeId}\\n${nonce}`;
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  return toBase64Url(new Uint8Array(signature));
+}
+
+export async function verifyLoginProof(
+  userId: string | null,
+  stored: string | null,
+  identifier: string,
+  challengeId: string,
+  nonce: string,
+  proof: string,
+  pepper: string,
+): Promise<boolean> {
+  const verifier = userId
+    ? await decryptPasswordVerifier(userId, stored, pepper)
+    : null;
+  const candidateKey = verifier ?? fromBase64Url(DUMMY_VERIFIER);
+  const expected = await createProofBytes(candidateKey, identifier, challengeId, nonce);
+  const proofValid = isCanonicalBase64Url(proof, 32);
+  const matches = constantTimeEqual(expected, proofValid ? proof : "A".repeat(43));
+  return Boolean(userId && verifier && proofValid && matches);
 }
 
 function readCookie(request: Request, name: string): string | null {
