@@ -1,14 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "kardad-api",
+  "name": "kardad",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-09",
   "compatibility_flags": [
     "nodejs_compat"
   ],
   "vars": {
-    "APP_ENV": "development",
-    "ALLOWED_ORIGINS": "http://localhost:5173"
+    "APP_ENV": "production",
+    "ALLOWED_ORIGINS": "https://kardad.qooqnos.workers.dev"
   },
   "d1_databases": [
     {
