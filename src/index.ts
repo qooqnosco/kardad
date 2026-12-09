@@ -42,6 +42,21 @@ export const respondQuestionSchema = z.object({
   responseText: z.string().trim().min(1).max(10000),
 }).strict();
 
+export const createCasePartySchema = z.discriminatedUnion("partyType", [
+  z.object({
+    partyType: z.literal("PERSON"),
+    partyRole: z.enum(["CLAIMANT", "RESPONDENT", "THIRD_PARTY", "OTHER"]),
+    displayName: z.string().trim().min(2).max(200),
+    workerId: z.string().uuid().optional(),
+  }).strict(),
+  z.object({
+    partyType: z.literal("ORGANIZATION"),
+    partyRole: z.enum(["CLAIMANT", "RESPONDENT", "THIRD_PARTY", "OTHER"]),
+    displayName: z.string().trim().min(2).max(200),
+    employerId: z.string().uuid().optional(),
+  }).strict(),
+]);
+
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
   const result = await db.prepare(
     "SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
@@ -449,6 +464,85 @@ app.get("/api/cases/:caseId/questions", async (c) => {
     responsesByQuestion,
     canWrite: access.canWrite,
   });
+});
+
+app.get("/api/cases/:caseId/parties", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  const caseId = c.req.param("caseId");
+  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+
+  const result = await c.env.DB.prepare(
+    `SELECT id, case_id, party_type, party_role, display_name, worker_id, employer_id, created_at
+     FROM case_parties WHERE case_id = ? ORDER BY party_role ASC, created_at ASC`,
+  ).bind(caseId).all();
+  return c.json({ parties: result.results ?? [], canWrite: access.canWrite });
+});
+
+app.post("/api/cases/:caseId/parties", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  const caseId = c.req.param("caseId");
+  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+  if (!access.canWrite) return c.json({ error: "FORBIDDEN" }, 403);
+  if (access.status === "FINALIZED" || access.status === "CLOSED") {
+    return c.json({ error: "CASE_READ_ONLY" }, 409);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = createCasePartySchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const input = parsed.data;
+  if (input.partyType === "PERSON" && input.workerId) {
+    const worker = await c.env.DB.prepare("SELECT id FROM workers WHERE id = ? LIMIT 1")
+      .bind(input.workerId).first<{ id: string }>();
+    if (!worker) return c.json({ error: "LINKED_WORKER_NOT_FOUND" }, 422);
+  }
+  if (input.partyType === "ORGANIZATION" && input.employerId) {
+    const employer = await c.env.DB.prepare("SELECT id FROM employers WHERE id = ? LIMIT 1")
+      .bind(input.employerId).first<{ id: string }>();
+    if (!employer) return c.json({ error: "LINKED_EMPLOYER_NOT_FOUND" }, 422);
+  }
+
+  const partyId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const workerId = input.partyType === "PERSON" ? input.workerId ?? null : null;
+  const employerId = input.partyType === "ORGANIZATION" ? input.employerId ?? null : null;
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO case_parties
+         (id, case_id, party_type, party_role, display_name, national_id_encrypted, worker_id, employer_id, created_at)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+      ).bind(partyId, caseId, input.partyType, input.partyRole, input.displayName, workerId, employerId, now),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_PARTY_CREATED', 'CASE_PARTY', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        partyId,
+        JSON.stringify({ caseId, partyType: input.partyType, partyRole: input.partyRole }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "CASE_PARTY_CREATION_FAILED" }, 409);
+  }
+
+  return c.json({ partyId }, 201);
 });
 
 app.post("/api/cases/:caseId/questions", async (c) => {
