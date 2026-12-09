@@ -1341,6 +1341,19 @@ function App() {
                           ))}
                         </div>
                       )}
+                      {assignments.some((item) => Boolean(item.revoked_at)) && (
+                        <details className="assignment-history">
+                          <summary>مشاهده سوابق تخصیص‌های لغوشده</summary>
+                          <div className="assignment-history-list">
+                            {assignments.filter((item) => Boolean(item.revoked_at)).map((item) => (
+                              <article className="assignment-history-row" key={item.id}>
+                                <strong>{item.display_name} · {assignmentRoleLabels[item.assignment_role]}</strong>
+                                <span>تخصیص: {formatDate(item.assigned_at)} · لغو: {formatDate(item.revoked_at)}</span>
+                              </article>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                       <p className="privacy-note">برای هر پرونده حداکثر یک کارشناس مسئول فعال وجود دارد. با تعیین مسئول جدید، مسئول قبلی به‌صورت تاریخ‌دار لغو می‌شود.</p>
                     </section>
                   )}
