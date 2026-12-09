@@ -407,3 +407,31 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .party-name-field { grid-column: auto; }
 }
 
+/* Staff invitation and administrator user panel */
+.admin-users-layout { display: flex; flex-direction: column; gap: 18px; }
+.admin-invite-form { padding: 17px; border: 1px solid #e8edf1; border-radius: 10px; background: #fbfcfd; }
+.admin-invite-form select {
+  width: 100%; min-height: 41px; border: 1px solid #dfe5eb; border-radius: 8px;
+  background: #fff; color: #435164; padding: 9px 10px; font: inherit; font-size: 11px;
+}
+.admin-invite-form select:focus { outline: none; border-color: #6b98b7; box-shadow: 0 0 0 3px #245b8312; }
+.invite-link-panel { display: flex; flex-direction: column; gap: 7px; margin-top: 14px; padding: 14px; border: 1px solid #dce8ef; border-radius: 9px; background: #f7fafc; }
+.invite-link-panel label { color: #52697d; font-size: 10px; font-weight: 700; }
+.invite-link-row { display: flex; gap: 8px; align-items: center; }
+.invite-link-row input { flex: 1; min-width: 0; border: 1px solid #dfe5eb; border-radius: 7px; background: white; color: #586c80; padding: 9px; direction: ltr; text-align: left; font-size: 10px; }
+.invite-link-panel small { color: #8d9aaa; font-size: 9px; line-height: 1.8; }
+.staff-list { display: flex; flex-direction: column; }
+.staff-row { display: flex; align-items: center; gap: 11px; border-top: 1px solid #edf0f3; padding: 13px 3px; min-width: 0; }
+.staff-row .party-info { flex: 1; }
+.staff-row .party-info small { color: #8c98a5; font-size: 9px; }
+.staff-status { color: #8b95a2; background: #f1f3f5; padding: 4px 8px; border-radius: 20px; font-size: 9px; white-space: nowrap; }
+.staff-active { color: #427451; background: #edf6ef; }
+.revoke-invite { color: #a14d43; white-space: nowrap; }
+.invite-back { display: block; margin: 18px auto 0; }
+@media (max-width: 720px) {
+  .admin-invite-form { padding: 13px 10px; }
+  .invite-link-row { align-items: stretch; flex-direction: column; }
+  .staff-row { align-items: flex-start; }
+  .staff-row .staff-status { margin-right: auto; }
+}
+
