@@ -49,6 +49,24 @@ type CaseQuestion = {
   created_at: string;
 };
 
+type PartyType = "PERSON" | "ORGANIZATION";
+type PartyRole = "CLAIMANT" | "RESPONDENT" | "THIRD_PARTY" | "OTHER";
+type CaseParty = {
+  id: string;
+  case_id: string;
+  party_type: PartyType;
+  party_role: PartyRole;
+  display_name: string;
+  worker_id: string | null;
+  employer_id: string | null;
+  created_at: string;
+};
+type PartyForm = {
+  partyType: PartyType;
+  partyRole: PartyRole;
+  displayName: string;
+};
+
 type ResponseRevision = {
   id: string;
   question_id: string;
@@ -88,6 +106,17 @@ const descriptions: Record<ModuleId, string> = {
   reviews: "بررسی اختلاف عنوان، وظایف واقعی، گروه و داده‌های ثبت‌شده",
   reports: "تهیه گزارش مستند و قابل بازبینی برای پاسخ به قرار کارشناسی",
   users: "مدیریت کاربران، نقش‌ها، مجوزها و سوابق عملیات",
+};
+
+const partyTypeLabels: Record<PartyType, string> = {
+  PERSON: "شخص",
+  ORGANIZATION: "سازمان / کارفرما",
+};
+const partyRoleLabels: Record<PartyRole, string> = {
+  CLAIMANT: "خواهان",
+  RESPONDENT: "خوانده",
+  THIRD_PARTY: "شخص ثالث",
+  OTHER: "سایر",
 };
 
 const questionStatusLabels: Record<string, string> = {
@@ -138,6 +167,9 @@ async function responseError(response: Response): Promise<string> {
   }
   if (code === "CASE_NOT_FOUND" || code === "QUESTION_NOT_FOUND") {
     return "پرونده یا پرسش یافت نشد، یا دسترسی لازم را ندارید.";
+  }
+  if (code === "LINKED_WORKER_NOT_FOUND" || code === "LINKED_EMPLOYER_NOT_FOUND") {
+    return "شخص یا کارفرمای پیوندشده در سامانه یافت نشد.";
   }
   if (code === "VALIDATION_FAILED") {
     return "اطلاعات واردشده معتبر نیست. متن و تاریخ‌ها را بررسی کنید.";
@@ -296,6 +328,17 @@ function App() {
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null);
   const [isSavingQuestion, setIsSavingQuestion] = useState(false);
+  const [parties, setParties] = useState<CaseParty[]>([]);
+  const [partyCanWrite, setPartyCanWrite] = useState(false);
+  const [isLoadingParties, setIsLoadingParties] = useState(false);
+  const [partyError, setPartyError] = useState("");
+  const [partyFeedback, setPartyFeedback] = useState("");
+  const [isSavingParty, setIsSavingParty] = useState(false);
+  const [partyForm, setPartyForm] = useState<PartyForm>({
+    partyType: "PERSON",
+    partyRole: "CLAIMANT",
+    displayName: "",
+  });
 
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
   const groups = [...new Set(modules.map((item) => item.group))];
@@ -463,6 +506,50 @@ function App() {
     }
   }
 
+  async function refreshParties(caseId: string) {
+    setIsLoadingParties(true);
+    setPartyError("");
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/parties`, {
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      const body = await response.json() as { parties: CaseParty[]; canWrite: boolean };
+      setParties(body.parties);
+      setPartyCanWrite(body.canWrite);
+    } catch (error) {
+      setPartyError(error instanceof Error ? error.message : "دریافت طرفین پرونده ناموفق بود.");
+      setParties([]);
+      setPartyCanWrite(false);
+    } finally {
+      setIsLoadingParties(false);
+    }
+  }
+
+  async function handleCreateParty(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCase) return;
+    setIsSavingParty(true);
+    setPartyFeedback("");
+    setPartyError("");
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(selectedCase.id)}/parties`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(partyForm),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      setPartyForm({ partyType: "PERSON", partyRole: "CLAIMANT", displayName: "" });
+      setPartyFeedback("طرف پرونده ثبت شد.");
+      await refreshParties(selectedCase.id);
+    } catch (error) {
+      setPartyError(error instanceof Error ? error.message : "ثبت طرف پرونده انجام نشد.");
+    } finally {
+      setIsSavingParty(false);
+    }
+  }
+
   async function handleCreateQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedCase) return;
@@ -523,13 +610,17 @@ function App() {
     setQuestions([]);
     setResponsesByQuestion({});
     setQuestionCanWrite(false);
+    setParties([]);
+    setPartyCanWrite(false);
+    setPartyError("");
+    setPartyFeedback("");
     setIsLoadingDetail(true);
     try {
       const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, { credentials: "same-origin" });
       if (!response.ok) throw new Error(await responseError(response));
       const body = await response.json() as { case: CaseRecord };
       setSelectedCase(body.case);
-      await refreshQuestions(caseId);
+      await Promise.all([refreshQuestions(caseId), refreshParties(caseId)]);
     } catch (error) {
       setDetailError(error instanceof Error ? error.message : "دریافت جزئیات پرونده ناموفق بود.");
     } finally {
@@ -693,6 +784,85 @@ function App() {
                     <div><span>وضعیت</span><strong>{statusLabels[selectedCase.status] ?? selectedCase.status}</strong></div>
                     <div className="detail-wide"><span>موضوع</span><strong>{selectedCase.case_subject || "—"}</strong></div>
                   </div>
+                  <section className="parties-section" aria-labelledby="parties-title">
+                    <div className="card-heading">
+                      <div>
+                        <h2 id="parties-title">طرفین پرونده</h2>
+                        <p>خواهان، خوانده، اشخاص ثالث و سازمان‌های مرتبط</p>
+                      </div>
+                      <span className="question-count">{parties.length} طرف</span>
+                    </div>
+                    {partyFeedback && <div className="form-success" role="status">{partyFeedback}</div>}
+                    {partyError && <div className="form-error inline-error" role="alert">{partyError}</div>}
+                    {partyCanWrite && selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
+                      <form className="party-create-form" onSubmit={handleCreateParty}>
+                        <div className="party-form-grid">
+                          <div className="field">
+                            <label htmlFor="party-type">نوع طرف</label>
+                            <select
+                              id="party-type"
+                              value={partyForm.partyType}
+                              onChange={(event) => setPartyForm({ ...partyForm, partyType: event.target.value as PartyType })}
+                            >
+                              <option value="PERSON">شخص</option>
+                              <option value="ORGANIZATION">سازمان / کارفرما</option>
+                            </select>
+                          </div>
+                          <div className="field">
+                            <label htmlFor="party-role">سمت در پرونده</label>
+                            <select
+                              id="party-role"
+                              value={partyForm.partyRole}
+                              onChange={(event) => setPartyForm({ ...partyForm, partyRole: event.target.value as PartyRole })}
+                            >
+                              <option value="CLAIMANT">خواهان</option>
+                              <option value="RESPONDENT">خوانده</option>
+                              <option value="THIRD_PARTY">شخص ثالث</option>
+                              <option value="OTHER">سایر</option>
+                            </select>
+                          </div>
+                          <div className="field party-name-field">
+                            <label htmlFor="party-display-name">نام شخص یا سازمان</label>
+                            <input
+                              id="party-display-name"
+                              value={partyForm.displayName}
+                              onChange={(event) => setPartyForm({ ...partyForm, displayName: event.target.value })}
+                              minLength={2}
+                              maxLength={200}
+                              required
+                            />
+                          </div>
+                        </div>
+                        <p className="privacy-note">برای حفظ محرمانگی، شناسه ملی در این فرم دریافت نمی‌شود. اتصال به پرونده کارگر یا کارفرمای موجود، در مرحله بعدی مدیریت اشخاص انجام خواهد شد.</p>
+                        <div className="form-actions">
+                          <button className="primary-button" type="submit" disabled={isSavingParty || partyForm.displayName.trim().length < 2}>
+                            {isSavingParty ? "در حال ثبت..." : "افزودن طرف پرونده"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                    {isLoadingParties ? (
+                      <div className="inline-loading">در حال دریافت طرفین پرونده...</div>
+                    ) : parties.length === 0 ? (
+                      <div className="question-empty">هنوز طرفی برای این پرونده ثبت نشده است.</div>
+                    ) : (
+                      <div className="party-list">
+                        {parties.map((party) => (
+                          <article className="party-row" key={party.id}>
+                            <div className="party-avatar" aria-hidden="true">{party.party_type === "PERSON" ? "ش" : "س"}</div>
+                            <div className="party-info">
+                              <strong>{party.display_name}</strong>
+                              <span>{partyRoleLabels[party.party_role]} · {partyTypeLabels[party.party_type]}</span>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    {!partyCanWrite && selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
+                      <p className="permission-note">دسترسی حساب شما برای مشاهده طرفین است؛ افزودن طرف جدید نیازمند تخصیص کارشناس مسئول یا همکار است.</p>
+                    )}
+                  </section>
+
                   <section className="question-section" aria-labelledby="questions-title">
                     <div className="card-heading question-section-heading">
                       <div>
