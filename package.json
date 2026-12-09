@@ -13,7 +13,9 @@
     "test": "vitest run",
     "build": "vite build",
     "dev:api": "wrangler dev --var APP_ENV:development --var ALLOWED_ORIGINS:http://localhost:5173",
-    "dev:ui": "vite --host 0.0.0.0"
+    "dev:ui": "vite --host 0.0.0.0",
+    "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
+    "check:scripts": "node --check scripts/bootstrap-admin.mjs"
   },
   "dependencies": {
     "hono": "^4.13.24",
