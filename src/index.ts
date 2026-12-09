@@ -8,7 +8,6 @@ import {
   expiredSessionCookie,
   getSessionUser,
   getDummyPasswordSalt,
-  getStoredPasswordSalt,
   hashPasswordVerifier,
   isValidAuthPepper,
   isValidPasswordMaterial,
@@ -223,6 +222,28 @@ app.get("/api/health", async (c) => {
 
 // One-time, server-to-server bootstrap. Set BOOTSTRAP_SECRET as a Worker secret,
 // call without an Origin header, and remove the secret after the first administrator is created.
+app.post("/api/auth/bootstrap/salt", async (c) => {
+  if (c.req.header("Origin")) return c.json({ error: "BOOTSTRAP_SERVER_ONLY" }, 403);
+  const suppliedSecret = c.req.header("X-Kardad-Bootstrap-Secret") ?? "";
+  if (!(await verifyBootstrapSecret(suppliedSecret, c.env.BOOTSTRAP_SECRET))) {
+    return c.json({ error: "BOOTSTRAP_UNAVAILABLE" }, 404);
+  }
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
+  let body: unknown;
+  try { body = await c.req.json(); }
+  catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = z.object({
+    email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
+    mobile: z.string().trim().regex(/^\+?[0-9]{8,20}$/).optional(),
+  }).strict().refine((value) => Boolean(value.email || value.mobile)).safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+  const identifier = parsed.data.email || parsed.data.mobile!;
+  const salt = await getDummyPasswordSalt(identifier, c.env.AUTH_PEPPER);
+  return c.json({ salt, iterations: PASSWORD_ITERATIONS, algorithm: "PBKDF2-SHA-256" });
+});
+
 app.post("/api/auth/bootstrap", async (c) => {
   if (c.req.header("Origin")) return c.json({ error: "BOOTSTRAP_SERVER_ONLY" }, 403);
   const suppliedSecret = c.req.header("X-Kardad-Bootstrap-Secret") ?? "";
@@ -253,6 +274,12 @@ app.post("/api/auth/bootstrap", async (c) => {
     !material.success ||
     !isValidPasswordMaterial(material.data.salt, material.data.verifier)
   ) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const passwordIdentifier = email || mobile;
+  const expectedSalt = await getDummyPasswordSalt(passwordIdentifier, c.env.AUTH_PEPPER);
+  if (material.data.salt !== expectedSalt) {
+    return c.json({ error: "VALIDATION_FAILED" }, 422);
+  }
 
   const userId = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -315,13 +342,13 @@ app.post("/api/auth/salt", async (c) => {
   }
 
   const user = await c.env.DB.prepare(
-    "SELECT id, password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
+    "SELECT id, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
   ).bind(normalized, identifier).first<{
-    id: string; password_hash: string | null; status: string;
+    id: string; status: string;
   }>();
-  const dummySalt = await getDummyPasswordSalt(normalized, c.env.AUTH_PEPPER);
-  const storedSalt = user?.status === "ACTIVE" ? getStoredPasswordSalt(user.password_hash) : null;
-  const salt = storedSalt ?? dummySalt;
+  // The same pepper-derived salt is returned for known and unknown identifiers.
+  // This avoids account-enumeration through the salt endpoint.
+  const salt = await getDummyPasswordSalt(normalized, c.env.AUTH_PEPPER);
 
   const challengeId = crypto.randomUUID();
   const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
@@ -614,6 +641,31 @@ app.delete("/api/admin/invitations/:invitationId", async (c) => {
   return c.json({ invitationId, revokedAt: now });
 });
 
+app.post("/api/auth/invitation-salt", async (c) => {
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
+  let body: unknown;
+  try { body = await c.req.json(); }
+  catch { return c.json({ error: "INVITATION_INVALID_OR_EXPIRED" }, 404); }
+  const parsed = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).strict().safeParse(body);
+  if (!parsed.success) return c.json({ error: "INVITATION_INVALID_OR_EXPIRED" }, 404);
+
+  const tokenHash = await hashInvitationToken(parsed.data.token);
+  const invitation = await c.env.DB.prepare(
+    `SELECT email, mobile FROM user_invitations
+     WHERE token_hash = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+     LIMIT 1`,
+  ).bind(tokenHash, new Date().toISOString()).first<{
+    email: string | null; mobile: string | null;
+  }>();
+  if (!invitation) return c.json({ error: "INVITATION_INVALID_OR_EXPIRED" }, 404);
+
+  const identifier = invitation.email?.toLowerCase() || invitation.mobile || "";
+  const salt = await getDummyPasswordSalt(identifier, c.env.AUTH_PEPPER);
+  return c.json({ salt, iterations: PASSWORD_ITERATIONS, algorithm: "PBKDF2-SHA-256" });
+});
+
 app.post("/api/auth/accept-invitation", async (c) => {
   let body: unknown;
   try {
@@ -646,6 +698,12 @@ app.post("/api/auth/accept-invitation", async (c) => {
   if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
     return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
   }
+  const passwordIdentifier = invitation.email?.toLowerCase() || invitation.mobile || "";
+  const expectedSalt = await getDummyPasswordSalt(passwordIdentifier, c.env.AUTH_PEPPER);
+  if (parsed.data.salt !== expectedSalt) {
+    return c.json({ error: "VALIDATION_FAILED" }, 422);
+  }
+
   const userId = crypto.randomUUID();
   const passwordHash = await hashPasswordVerifier(
     userId, parsed.data.salt, parsed.data.verifier, c.env.AUTH_PEPPER,

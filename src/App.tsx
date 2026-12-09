@@ -770,7 +770,20 @@ function App() {
     setIsAcceptingInvite(true);
     setInviteError("");
     try {
-      const material = await derivePasswordMaterial(password);
+      const saltResponse = await fetch("/api/auth/invitation-salt", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: inviteToken }),
+      });
+      if (!saltResponse.ok) throw new Error(await responseError(saltResponse));
+      const saltData = await saltResponse.json() as {
+        salt: string; iterations: number; algorithm: string;
+      };
+      if (saltData.iterations !== PASSWORD_ITERATIONS || saltData.algorithm !== "PBKDF2-SHA-256") {
+        throw new Error("AUTH_CONFIGURATION_ERROR");
+      }
+      const material = await derivePasswordMaterial(password, saltData.salt);
       const response = await fetch("/api/auth/accept-invitation", {
         method: "POST",
         credentials: "same-origin",
