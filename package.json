@@ -4,22 +4,29 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "vite --host 0.0.0.0",
     "cf-typegen": "wrangler types",
     "typecheck": "wrangler types && tsc --noEmit",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply kardad-db --local",
     "db:remote": "wrangler d1 migrations apply kardad-db --remote",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "vite build"
   },
   "dependencies": {
     "hono": "^4.13.24",
-    "zod": "^4.1.0"
+    "zod": "^4.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261207.1",
     "typescript": "^5.9.3",
     "vitest": "^4.0.15",
-    "wrangler": "^4.171.1"
+    "wrangler": "^4.171.1",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.0.4",
+    "vite": "^7.2.2"
   }
 }
