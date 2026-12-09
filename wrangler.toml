@@ -1,0 +1,17 @@
+name = "kardad-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-09"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_ENV = "development"
+ALLOWED_ORIGINS = "http://localhost:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kardad-db"
+database_id = "REPLACE_WITH_CREATED_D1_DATABASE_ID"
+migrations_dir = "database/migrations"
+
+# Create the D1 database first, then replace the placeholder database_id.
+# Never commit secrets. Use: wrangler secret put SECRET_NAME
