@@ -698,6 +698,13 @@ app.post("/api/cases/:caseId/assignments", async (c) => {
         `UPDATE case_assignments SET revoked_at = ?
          WHERE case_id = ? AND assignment_role = 'LEAD_EXPERT' AND revoked_at IS NULL`,
       ).bind(now, caseId));
+      statements.push(c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) SELECT ?, ?, 'CASE_ASSIGNMENT_REVOKED', 'CASE_ASSIGNMENT', ca.id, ?, ?, ? FROM case_assignments ca WHERE ca.case_id = ? AND ca.assignment_role = 'LEAD_EXPERT' AND ca.revoked_at = ?",
+      ).bind(
+        crypto.randomUUID(), user.id,
+        JSON.stringify({ caseId, reason: "LEAD_REASSIGNED", revokedAt: now }),
+        c.get("requestId"), now, caseId, now,
+      ));
     }
     statements.push(
       c.env.DB.prepare(
