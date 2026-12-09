@@ -374,7 +374,7 @@ app.get("/api/cases/:caseId", async (c) => {
   if (!record) return c.json({ error: "CASE_NOT_FOUND" }, 404);
   return c.json({ case: record });
 });
-\napp.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
+app.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
 
 app.onError((error, c) => {
   console.error("Unhandled API error", {
