@@ -39,6 +39,16 @@ type CaseRecord = {
   created_at: string;
 };
 
+type CaseQuestion = {
+  id: string;
+  case_id: string;
+  question_text: string;
+  response_text: string | null;
+  sort_order: number;
+  status: "OPEN" | "ANSWERED" | "NOT_APPLICABLE" | string;
+  created_at: string;
+};
+
 type CaseForm = {
   caseNumber: string;
   authorityName: string;
@@ -69,6 +79,12 @@ const descriptions: Record<ModuleId, string> = {
   reviews: "بررسی اختلاف عنوان، وظایف واقعی، گروه و داده‌های ثبت‌شده",
   reports: "تهیه گزارش مستند و قابل بازبینی برای پاسخ به قرار کارشناسی",
   users: "مدیریت کاربران، نقش‌ها، مجوزها و سوابق عملیات",
+};
+
+const questionStatusLabels: Record<string, string> = {
+  OPEN: "در انتظار پاسخ",
+  ANSWERED: "پاسخ ثبت شده",
+  NOT_APPLICABLE: "غیرقابل اعمال",
 };
 
 const statusLabels: Record<string, string> = {
@@ -104,6 +120,18 @@ async function responseError(response: Response): Promise<string> {
   }
   if (code === "INVALID_CREDENTIALS" || response.status === 401) {
     return "شناسه ورود یا گذرواژه صحیح نیست.";
+  }
+  if (code === "FORBIDDEN") {
+    return "حساب شما مجوز انجام این عملیات را ندارد.";
+  }
+  if (code === "CASE_READ_ONLY") {
+    return "پرونده نهایی یا مختومه است و امکان تغییر آن وجود ندارد.";
+  }
+  if (code === "CASE_NOT_FOUND" || code === "QUESTION_NOT_FOUND") {
+    return "پرونده یا پرسش یافت نشد، یا دسترسی لازم را ندارید.";
+  }
+  if (code === "VALIDATION_FAILED") {
+    return "اطلاعات واردشده معتبر نیست. متن و تاریخ‌ها را بررسی کنید.";
   }
   if (code === "ORIGIN_NOT_ALLOWED" || response.status === 403) {
     return "درخواست از مبدأ مجاز ارسال نشده است.";
@@ -249,6 +277,15 @@ function App() {
   const [selectedCase, setSelectedCase] = useState<CaseRecord | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [questions, setQuestions] = useState<CaseQuestion[]>([]);
+  const [questionCanWrite, setQuestionCanWrite] = useState(false);
+  const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
+  const [questionError, setQuestionError] = useState("");
+  const [questionFeedback, setQuestionFeedback] = useState("");
+  const [questionText, setQuestionText] = useState("");
+  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
+  const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null);
+  const [isSavingQuestion, setIsSavingQuestion] = useState(false);
 
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
   const groups = [...new Set(modules.map((item) => item.group))];
@@ -389,16 +426,93 @@ function App() {
     }
   }
 
+  async function refreshQuestions(caseId: string) {
+    setIsLoadingQuestions(true);
+    setQuestionError("");
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/questions`, {
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      const body = await response.json() as { questions: CaseQuestion[]; canWrite: boolean };
+      setQuestions(body.questions);
+      setQuestionCanWrite(body.canWrite);
+      setAnswerDrafts(Object.fromEntries(body.questions.map((question) => [question.id, question.response_text ?? ""])));
+    } catch (error) {
+      setQuestionError(error instanceof Error ? error.message : "دریافت پرسش‌های کارشناسی ناموفق بود.");
+      setQuestions([]);
+      setQuestionCanWrite(false);
+    } finally {
+      setIsLoadingQuestions(false);
+    }
+  }
+
+  async function handleCreateQuestion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCase) return;
+    setIsSavingQuestion(true);
+    setQuestionFeedback("");
+    setQuestionError("");
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(selectedCase.id)}/questions`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionText }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      setQuestionText("");
+      setQuestionFeedback("پرسش کارشناسی ثبت شد.");
+      await refreshQuestions(selectedCase.id);
+    } catch (error) {
+      setQuestionError(error instanceof Error ? error.message : "ثبت پرسش انجام نشد.");
+    } finally {
+      setIsSavingQuestion(false);
+    }
+  }
+
+  async function handleRespondQuestion(event: FormEvent<HTMLFormElement>, questionId: string) {
+    event.preventDefault();
+    if (!selectedCase) return;
+    const responseText = answerDrafts[questionId] ?? "";
+    setSavingQuestionId(questionId);
+    setQuestionFeedback("");
+    setQuestionError("");
+    try {
+      const response = await fetch(
+        `/api/cases/${encodeURIComponent(selectedCase.id)}/questions/${encodeURIComponent(questionId)}/response`,
+        {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ responseText }),
+        },
+      );
+      if (!response.ok) throw new Error(await responseError(response));
+      setQuestionFeedback("پاسخ کارشناسی ثبت شد.");
+      await refreshQuestions(selectedCase.id);
+    } catch (error) {
+      setQuestionError(error instanceof Error ? error.message : "ثبت پاسخ انجام نشد.");
+    } finally {
+      setSavingQuestionId(null);
+    }
+  }
+
   async function handleSelectCase(caseId: string) {
     setActive("cases");
     setSelectedCase(null);
     setDetailError("");
+    setQuestionFeedback("");
+    setQuestionError("");
+    setQuestions([]);
+    setQuestionCanWrite(false);
     setIsLoadingDetail(true);
     try {
       const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, { credentials: "same-origin" });
       if (!response.ok) throw new Error(await responseError(response));
       const body = await response.json() as { case: CaseRecord };
       setSelectedCase(body.case);
+      await refreshQuestions(caseId);
     } catch (error) {
       setDetailError(error instanceof Error ? error.message : "دریافت جزئیات پرونده ناموفق بود.");
     } finally {
@@ -562,6 +676,89 @@ function App() {
                     <div><span>وضعیت</span><strong>{statusLabels[selectedCase.status] ?? selectedCase.status}</strong></div>
                     <div className="detail-wide"><span>موضوع</span><strong>{selectedCase.case_subject || "—"}</strong></div>
                   </div>
+                  <section className="question-section" aria-labelledby="questions-title">
+                    <div className="card-heading question-section-heading">
+                      <div>
+                        <h2 id="questions-title">پرسش‌های قرار کارشناسی</h2>
+                        <p>پرسش‌ها و پاسخ‌های ثبت‌شده برای این پرونده</p>
+                      </div>
+                      <span className="question-count">{questions.length} پرسش</span>
+                    </div>
+
+                    {questionFeedback && <div className="form-success" role="status">{questionFeedback}</div>}
+                    {questionError && <div className="form-error inline-error" role="alert">{questionError}</div>}
+
+                    {questionCanWrite && selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
+                      <form className="question-create-form" onSubmit={handleCreateQuestion}>
+                        <label htmlFor="new-case-question">افزودن پرسش کارشناسی</label>
+                        <textarea
+                          id="new-case-question"
+                          value={questionText}
+                          onChange={(event) => setQuestionText(event.target.value)}
+                          placeholder="متن دقیق پرسش مندرج در قرار کارشناسی را وارد کنید..."
+                          rows={3}
+                          minLength={5}
+                          maxLength={5000}
+                          required
+                        />
+                        <div className="form-actions">
+                          <button className="primary-button" type="submit" disabled={isSavingQuestion || questionText.trim().length < 5}>
+                            {isSavingQuestion ? "در حال ثبت..." : "ثبت پرسش"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {isLoadingQuestions ? (
+                      <div className="inline-loading">در حال دریافت پرسش‌ها...</div>
+                    ) : questions.length === 0 ? (
+                      <div className="question-empty">هنوز پرسشی برای این پرونده ثبت نشده است.</div>
+                    ) : (
+                      <div className="question-list">
+                        {questions.map((question, index) => (
+                          <article className="question-card" key={question.id}>
+                            <div className="question-card-heading">
+                              <strong>پرسش {index + 1}</strong>
+                              <span className={`question-status question-${question.status.toLowerCase()}`}>
+                                {questionStatusLabels[question.status] ?? question.status}
+                              </span>
+                            </div>
+                            <p className="question-text">{question.question_text}</p>
+                            {question.response_text && (
+                              <div className="response-panel">
+                                <span>پاسخ ثبت‌شده</span>
+                                <p>{question.response_text}</p>
+                              </div>
+                            )}
+                            {questionCanWrite && selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
+                              <form className="answer-form" onSubmit={(event) => handleRespondQuestion(event, question.id)}>
+                                <label htmlFor={`answer-${question.id}`}>
+                                  {question.response_text ? "ویرایش پاسخ کارشناسی" : "ثبت پاسخ کارشناسی"}
+                                </label>
+                                <textarea
+                                  id={`answer-${question.id}`}
+                                  value={answerDrafts[question.id] ?? ""}
+                                  onChange={(event) => setAnswerDrafts({ ...answerDrafts, [question.id]: event.target.value })}
+                                  rows={3}
+                                  maxLength={10000}
+                                  required
+                                />
+                                <div className="form-actions">
+                                  <button className="secondary-button" type="submit" disabled={savingQuestionId === question.id || !(answerDrafts[question.id] ?? "").trim()}>
+                                    {savingQuestionId === question.id ? "در حال ثبت..." : "ثبت پاسخ"}
+                                  </button>
+                                </div>
+                              </form>
+                            )}
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    {!questionCanWrite && selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
+                      <p className="permission-note">دسترسی حساب شما برای مشاهده پرسش‌هاست؛ ثبت و ویرایش پرسش یا پاسخ نیازمند تخصیص کارشناس مسئول یا همکار است.</p>
+                    )}
+                  </section>
+
                   <div className="notice-card detail-notice">
                     <span className="notice-icon" aria-hidden="true">i</span>
                     <div>
