@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { z } from "zod";
 import {
   checkLoginLimit,
@@ -6,12 +7,16 @@ import {
   createSession,
   expiredSessionCookie,
   getSessionUser,
-  hashPassword,
+  getDummyPasswordSalt,
+  getStoredPasswordSalt,
+  hashPasswordVerifier,
+  isValidAuthPepper,
+  isValidPasswordMaterial,
   recordLoginFailure,
   revokeSession,
   sessionCookie,
   verifyBootstrapSecret,
-  verifyStoredPassword,
+  verifyClientPassword,
   type AuthBindings,
 } from "./auth";
 
@@ -20,6 +25,12 @@ type Variables = {
 };
 
 const app = new Hono<{ Bindings: AuthBindings; Variables: Variables }>();
+
+app.use("/api/auth/*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store, max-age=0");
+  c.header("Pragma", "no-cache");
+});
 
 export const createCaseSchema = z.object({
   caseNumber: z.string().trim().min(1).max(100),
@@ -67,10 +78,16 @@ export const createInvitationSchema = z.object({
   { path: ["email"], message: "An email address or international mobile number is required." },
 );
 
+const passwordMaterialSchema = z.object({
+  salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+}).strict().refine((material) => isValidPasswordMaterial(material.salt, material.verifier));
+
 export const acceptInvitationSchema = z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/),
-  password: z.string().min(14).max(128),
-}).strict();
+  salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+}).strict().refine((material) => isValidPasswordMaterial(material.salt, material.verifier));
 
 export const createCaseAssignmentSchema = z.object({
   userId: z.string().uuid(),
@@ -207,43 +224,41 @@ app.get("/api/health", async (c) => {
 // One-time, server-to-server bootstrap. Set BOOTSTRAP_SECRET as a Worker secret,
 // call without an Origin header, and remove the secret after the first administrator is created.
 app.post("/api/auth/bootstrap", async (c) => {
-  if (c.req.header("Origin")) {
-    return c.json({ error: "BOOTSTRAP_SERVER_ONLY" }, 403);
-  }
+  if (c.req.header("Origin")) return c.json({ error: "BOOTSTRAP_SERVER_ONLY" }, 403);
   const suppliedSecret = c.req.header("X-Kardad-Bootstrap-Secret") ?? "";
   if (!(await verifyBootstrapSecret(suppliedSecret, c.env.BOOTSTRAP_SECRET))) {
     return c.json({ error: "BOOTSTRAP_UNAVAILABLE" }, 404);
   }
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
 
   let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
+  try { body = await c.req.json(); }
+  catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return c.json({ error: "INVALID_REQUEST" }, 400);
   }
-  if (!body || typeof body !== "object") {
-    return c.json({ error: "INVALID_REQUEST" }, 400);
-  }
-
   const input = body as Record<string, unknown>;
   const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const mobile = typeof input.mobile === "string" ? input.mobile.trim() : "";
-  const password = typeof input.password === "string" ? input.password : "";
-
+  const material = passwordMaterialSchema.safeParse({ salt: input.salt, verifier: input.verifier });
   if (
+    Object.prototype.hasOwnProperty.call(input, "password") ||
     displayName.length < 2 || displayName.length > 120 ||
     (!email && !mobile) ||
     (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) ||
     (mobile && !/^\+?[0-9]{8,20}$/.test(mobile)) ||
-    password.length < 14 || password.length > 128
-  ) {
-    return c.json({ error: "VALIDATION_FAILED" }, 422);
-  }
+    !material.success ||
+    !isValidPasswordMaterial(material.data.salt, material.data.verifier)
+  ) return c.json({ error: "VALIDATION_FAILED" }, 422);
 
   const userId = crypto.randomUUID();
   const now = new Date().toISOString();
-  const passwordHash = await hashPassword(password);
+  const passwordHash = await hashPasswordVerifier(
+    userId, material.data.salt, material.data.verifier, c.env.AUTH_PEPPER,
+  );
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(
@@ -262,7 +277,6 @@ app.post("/api/auth/bootstrap", async (c) => {
   } catch {
     return c.json({ error: "BOOTSTRAP_ALREADY_USED_OR_CONFLICT" }, 409);
   }
-
   const token = await createSession(c.env.DB, userId, c.req.raw);
   c.header("Set-Cookie", sessionCookie(token));
   return c.json({
@@ -271,42 +285,61 @@ app.post("/api/auth/bootstrap", async (c) => {
   }, 201);
 });
 
-app.post("/api/auth/login", async (c) => {
+app.post("/api/auth/salt", async (c) => {
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
   let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "INVALID_CREDENTIALS" }, 401);
-  }
-  if (!body || typeof body !== "object") {
-    return c.json({ error: "INVALID_CREDENTIALS" }, 401);
-  }
-  const input = body as Record<string, unknown>;
-  const identifier = typeof input.identifier === "string" ? input.identifier.trim() : "";
-  const password = typeof input.password === "string" ? input.password : "";
-  if (!identifier || identifier.length > 254 || !password || password.length > 128) {
-    return c.json({ error: "INVALID_CREDENTIALS" }, 401);
-  }
+  try { body = await c.req.json(); }
+  catch { return c.json({ error: "INVALID_CREDENTIALS" }, 401); }
+  const parsed = z.object({ identifier: z.string().trim().min(1).max(254) }).strict().safeParse(body);
+  if (!parsed.success) return c.json({ error: "INVALID_CREDENTIALS" }, 401);
 
-  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-  const limit = await checkLoginLimit(c.env.DB, identifier, ip);
-  if (limit.blocked) {
-    return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "900" });
-  }
-
+  const identifier = parsed.data.identifier;
   const normalized = identifier.includes("@") ? identifier.toLowerCase() : identifier;
+  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  const limit = await checkLoginLimit(c.env.DB, normalized, ip);
+  if (limit.blocked) return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "900" });
+
+  const user = await c.env.DB.prepare(
+    "SELECT password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
+  ).bind(normalized, identifier).first<{ password_hash: string | null; status: string }>();
+  const dummySalt = await getDummyPasswordSalt(normalized, c.env.AUTH_PEPPER);
+  const storedSalt = user?.status === "ACTIVE" ? getStoredPasswordSalt(user.password_hash) : null;
+  const salt = storedSalt ?? dummySalt;
+  return c.json({ salt, iterations: PASSWORD_ITERATIONS, algorithm: "PBKDF2-SHA-256" });
+});
+
+app.post("/api/auth/login", async (c) => {
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
+  let body: unknown;
+  try { body = await c.req.json(); }
+  catch { return c.json({ error: "INVALID_CREDENTIALS" }, 401); }
+  const parsed = z.object({
+    identifier: z.string().trim().min(1).max(254),
+    salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  }).strict().safeParse(body);
+  if (!parsed.success) return c.json({ error: "INVALID_CREDENTIALS" }, 401);
+
+  const identifier = parsed.data.identifier;
+  const normalized = identifier.includes("@") ? identifier.toLowerCase() : identifier;
+  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  const limit = await checkLoginLimit(c.env.DB, normalized, ip);
+  if (limit.blocked) return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "900" });
+
   const user = await c.env.DB.prepare(
     "SELECT id, email, mobile, display_name, password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
   ).bind(normalized, identifier).first<{
-    id: string;
-    email: string | null;
-    mobile: string | null;
-    display_name: string;
-    password_hash: string | null;
-    status: string;
+    id: string; email: string | null; mobile: string | null;
+    display_name: string; password_hash: string | null; status: string;
   }>();
-
-  const passwordValid = await verifyStoredPassword(password, user?.password_hash ?? null);
+  const passwordValid = await verifyClientPassword(
+    user?.id ?? null, user?.password_hash ?? null,
+    parsed.data.salt, parsed.data.verifier, c.env.AUTH_PEPPER,
+  );
   if (!user || user.status !== "ACTIVE" || !passwordValid) {
     await recordLoginFailure(c.env.DB, limit.key);
     return c.json({ error: "INVALID_CREDENTIALS" }, 401);
@@ -316,15 +349,10 @@ app.post("/api/auth/login", async (c) => {
   const token = await createSession(c.env.DB, user.id, c.req.raw);
   await c.env.DB.prepare(
     "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'AUTH_LOGIN', 'USER', ?, ?, ?, ?)",
-  ).bind(crypto.randomUUID(), user.id, user.id, JSON.stringify({ method: "password" }), c.get("requestId"), new Date().toISOString()).run();
+  ).bind(crypto.randomUUID(), user.id, user.id, JSON.stringify({ method: "pbkdf2-client" }), c.get("requestId"), new Date().toISOString()).run();
   c.header("Set-Cookie", sessionCookie(token));
   return c.json({
-    user: {
-      id: user.id,
-      email: user.email,
-      mobile: user.mobile,
-      displayName: user.display_name,
-    },
+    user: { id: user.id, email: user.email, mobile: user.mobile, displayName: user.display_name },
   });
 });
 
@@ -558,8 +586,13 @@ app.post("/api/auth/accept-invitation", async (c) => {
   ).bind(invitation.email, invitation.email, invitation.mobile, invitation.mobile).first<{ id: string }>();
   if (existingUser) return c.json({ error: "USER_ALREADY_EXISTS" }, 409);
 
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
   const userId = crypto.randomUUID();
-  const passwordHash = await hashPassword(parsed.data.password);
+  const passwordHash = await hashPasswordVerifier(
+    userId, parsed.data.salt, parsed.data.verifier, c.env.AUTH_PEPPER,
+  );
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(

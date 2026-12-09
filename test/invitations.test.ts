@@ -51,21 +51,15 @@ describe("staff invitation validation", () => {
     }).success).toBe(false);
   });
 
-  it("accepts only a 64-character hexadecimal token and a strong password", () => {
+  it("accepts only a 64-character token with valid derived password material", () => {
+    const material = {
+      salt: "AAECAwQFBgcICQoLDA0ODw",
+      verifier: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    };
+    expect(acceptInvitationSchema.safeParse({ token: "a".repeat(64), ...material }).success).toBe(true);
+    expect(acceptInvitationSchema.safeParse({ token: "bad-token", ...material }).success).toBe(false);
     expect(acceptInvitationSchema.safeParse({
-      token: "a".repeat(64),
-      password: "strong-passphrase-123",
-    }).success).toBe(true);
-    expect(acceptInvitationSchema.safeParse({
-      token: "bad-token",
-      password: "strong-passphrase-123",
-    }).success).toBe(false);
-  });
-
-  it("rejects passwords shorter than fourteen characters", () => {
-    expect(acceptInvitationSchema.safeParse({
-      token: "a".repeat(64),
-      password: "short",
+      token: "a".repeat(64), ...material, password: "plaintext-must-not-be-accepted",
     }).success).toBe(false);
   });
 });
