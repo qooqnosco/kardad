@@ -97,6 +97,30 @@ describe("authentication boundary", () => {
     await expect(response.json()).resolves.toEqual({ error: "UNAUTHENTICATED" });
   });
 
+  it("does not list case questions without an authenticated session", async () => {
+    const response = await app.request("/api/cases/00000000-0000-4000-8000-000000000001/questions", {}, env);
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "UNAUTHENTICATED" });
+  });
+
+  it("does not create case questions without an authenticated session", async () => {
+    const response = await app.request(
+      "/api/cases/00000000-0000-4000-8000-000000000001/questions",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ questionText: "پرسش کارشناسی" }) },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("does not update case-question responses without an authenticated session", async () => {
+    const response = await app.request(
+      "/api/cases/00000000-0000-4000-8000-000000000001/questions/00000000-0000-4000-8000-000000000002/response",
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ responseText: "پاسخ مستند" }) },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
   it("rejects malformed login requests without querying the database", async () => {
     const response = await app.request(
       "/api/auth/login",
