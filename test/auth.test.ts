@@ -26,6 +26,11 @@ const allowedOriginEnv = {
   ALLOWED_ORIGINS: "https://kardad.qooqnos.workers.dev",
 } as Env;
 
+const authReadyEnv = {
+  ...env,
+  AUTH_PEPPER: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+} as Env;
+
 describe("authentication boundary", () => {
   it("stores a user-bound HMAC verifier without running PBKDF2 in the Worker", async () => {
     const userId = "00000000-0000-4000-8000-000000000001";
@@ -300,7 +305,7 @@ describe("authentication boundary", () => {
     const response = await app.request(
       "/api/auth/login",
       { method: "POST", headers: { "Content-Type": "application/json" } },
-      env,
+      authReadyEnv,
     );
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({ error: "INVALID_CREDENTIALS" });
