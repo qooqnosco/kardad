@@ -202,6 +202,34 @@ describe("authentication boundary", () => {
     await expect(response.json()).resolves.toEqual({ error: "VALIDATION_FAILED" });
   });
 
+  it("does not expose assignable staff without an administrator session", async () => {
+    const response = await app.request("/api/admin/assignable-users", {}, env);
+    expect(response.status).toBe(401);
+  });
+
+  it("does not list case assignments without a session", async () => {
+    const response = await app.request("/api/cases/00000000-0000-4000-8000-000000000001/assignments", {}, env);
+    expect(response.status).toBe(401);
+  });
+
+  it("does not create case assignments without a session", async () => {
+    const response = await app.request(
+      "/api/cases/00000000-0000-4000-8000-000000000001/assignments",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "00000000-0000-4000-8000-000000000002", assignmentRole: "REVIEWER" }) },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("does not revoke case assignments without a session", async () => {
+    const response = await app.request(
+      "/api/cases/00000000-0000-4000-8000-000000000001/assignments/00000000-0000-4000-8000-000000000002",
+      { method: "DELETE" },
+      env,
+    );
+    expect(response.status).toBe(401);
+  });
+
   it("rejects malformed login requests without querying the database", async () => {
     const response = await app.request(
       "/api/auth/login",
