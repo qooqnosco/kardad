@@ -22,7 +22,7 @@ describe("API foundation", () => {
     const response = await app.request("/");
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      service: "kardad-api",
+      service: "kardad",
       status: "scaffold",
     });
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
