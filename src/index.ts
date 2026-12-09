@@ -327,7 +327,7 @@ app.post("/api/auth/salt", async (c) => {
   const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
   let nonceBinary = "";
   for (const byte of nonceBytes) nonceBinary += String.fromCharCode(byte);
-  const nonce = btoa(nonceBinary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  const nonce = btoa(nonceBinary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   const expiresAt = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
   await c.env.DB.prepare(
     "INSERT INTO auth_login_challenges (id, identifier_hash, user_id, nonce, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",

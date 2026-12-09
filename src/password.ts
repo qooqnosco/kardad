@@ -69,5 +69,5 @@ export async function createLoginProof(
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
   let output = "";
   for (const byte of new Uint8Array(signature)) output += String.fromCharCode(byte);
-  return btoa(output).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(output).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
