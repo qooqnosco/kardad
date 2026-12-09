@@ -230,6 +230,28 @@ describe("authentication boundary", () => {
     expect(response.status).toBe(401);
   });
 
+  it("rejects an invitation token that is well-formed but not found", async () => {
+    const invitationDb = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => null,
+        }),
+      }),
+    } as unknown as D1Database;
+    const invitationEnv = { ...env, DB: invitationDb } as unknown as Env;
+    const response = await app.request(
+      "/api/auth/accept-invitation",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: "a".repeat(64), password: "strong-passphrase-123" }),
+      },
+      invitationEnv,
+    );
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: "INVITATION_INVALID_OR_EXPIRED" });
+  });
+
   it("rejects malformed login requests without querying the database", async () => {
     const response = await app.request(
       "/api/auth/login",
