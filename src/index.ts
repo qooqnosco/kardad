@@ -134,11 +134,11 @@ app.post("/api/auth/bootstrap", async (c) => {
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(
-        "INSERT INTO system_bootstrap (id, completed_by, completed_at) VALUES (1, ?, ?)",
+        "INSERT INTO system_bootstrap (id, completed_by, completed_at) SELECT 1, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)",
       ).bind(userId, now),
       c.env.DB.prepare(
-        "INSERT INTO users (id, email, mobile, display_name, password_hash, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)",
-      ).bind(userId, email || null, mobile || null, displayName, passwordHash, now, now),
+        "INSERT INTO users (id, email, mobile, display_name, password_hash, status, created_at, updated_at) SELECT ?, ?, ?, ?, ?, 'ACTIVE', ?, ? WHERE EXISTS (SELECT 1 FROM system_bootstrap WHERE id = 1 AND completed_by = ?)",
+      ).bind(userId, email || null, mobile || null, displayName, passwordHash, now, now, userId),
       c.env.DB.prepare(
         "INSERT INTO user_roles (user_id, role_id, granted_at) SELECT ?, id, ? FROM roles WHERE code = 'SYSTEM_ADMIN'",
       ).bind(userId, now),
