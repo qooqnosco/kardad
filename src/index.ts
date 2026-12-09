@@ -1,10 +1,22 @@
 import { Hono } from "hono";
+import {
+  clearLoginFailures,
+  createSession,
+  expiredSessionCookie,
+  getSessionUser,
+  hashPassword,
+  recordLoginFailure,
+  revokeSession,
+  sessionCookie,
+  verifyBootstrapSecret,
+  type AuthBindings,
+} from "./auth";
 
 type Variables = {
   requestId: string;
 };
 
-const app = new Hono<{ Bindings: Env; Variables: Variables }>();
+const app = new Hono<{ Bindings: AuthBindings; Variables: Variables }>();
 
 app.use("*", async (c, next) => {
   const requestId = crypto.randomUUID();
@@ -77,10 +89,154 @@ app.get("/api/health", async (c) => {
   }
 });
 
+// One-time, server-to-server bootstrap. Set BOOTSTRAP_SECRET as a Worker secret,
+// call without an Origin header, and remove the secret after the first administrator is created.
+app.post("/api/auth/bootstrap", async (c) => {
+  if (c.req.header("Origin")) {
+    return c.json({ error: "BOOTSTRAP_SERVER_ONLY" }, 403);
+  }
+  const suppliedSecret = c.req.header("X-Kardad-Bootstrap-Secret") ?? "";
+  if (!(await verifyBootstrapSecret(suppliedSecret, c.env.BOOTSTRAP_SECRET))) {
+    return c.json({ error: "BOOTSTRAP_UNAVAILABLE" }, 404);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  if (!body || typeof body !== "object") {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+
+  const input = body as Record<string, unknown>;
+  const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const mobile = typeof input.mobile === "string" ? input.mobile.trim() : "";
+  const password = typeof input.password === "string" ? input.password : "";
+
+  if (
+    displayName.length < 2 || displayName.length > 120 ||
+    (!email && !mobile) ||
+    (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) ||
+    (mobile && !/^\+?[0-9]{8,20}$/.test(mobile)) ||
+    password.length < 14 || password.length > 128
+  ) {
+    return c.json({ error: "VALIDATION_FAILED" }, 422);
+  }
+
+  const userId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO system_bootstrap (id, completed_by, completed_at) VALUES (1, ?, ?)",
+      ).bind(userId, now),
+      c.env.DB.prepare(
+        "INSERT INTO users (id, email, mobile, display_name, password_hash, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)",
+      ).bind(userId, email || null, mobile || null, displayName, passwordHash, now, now),
+      c.env.DB.prepare(
+        "INSERT INTO user_roles (user_id, role_id, granted_at) SELECT ?, id, ? FROM roles WHERE code = 'SYSTEM_ADMIN'",
+      ).bind(userId, now),
+    ]);
+  } catch {
+    return c.json({ error: "BOOTSTRAP_ALREADY_USED_OR_CONFLICT" }, 409);
+  }
+
+  const token = await createSession(c.env.DB, userId, c.req.raw);
+  c.header("Set-Cookie", sessionCookie(token));
+  return c.json({
+    user: { id: userId, email: email || null, mobile: mobile || null, displayName },
+    message: "Administrator created. Remove BOOTSTRAP_SECRET from the Worker environment now.",
+  }, 201);
+});
+
+app.post("/api/auth/login", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_CREDENTIALS" }, 401);
+  }
+  if (!body || typeof body !== "object") {
+    return c.json({ error: "INVALID_CREDENTIALS" }, 401);
+  }
+  const input = body as Record<string, unknown>;
+  const identifier = typeof input.identifier === "string" ? input.identifier.trim() : "";
+  const password = typeof input.password === "string" ? input.password : "";
+  if (!identifier || identifier.length > 254 || !password || password.length > 128) {
+    return c.json({ error: "INVALID_CREDENTIALS" }, 401);
+  }
+
+  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  const limit = await import("./auth").then(({ checkLoginLimit }) =>
+    checkLoginLimit(c.env.DB, identifier, ip),
+  );
+  if (limit.blocked) {
+    return c.json({ error: "TOO_MANY_ATTEMPTS" }, 429, { "Retry-After": "900" });
+  }
+
+  const normalized = identifier.includes("@") ? identifier.toLowerCase() : identifier;
+  const user = await c.env.DB.prepare(
+    "SELECT id, email, mobile, display_name, password_hash, status FROM users WHERE lower(email) = ? OR mobile = ? LIMIT 1",
+  ).bind(normalized, identifier).first<{
+    id: string;
+    email: string | null;
+    mobile: string | null;
+    display_name: string;
+    password_hash: string | null;
+    status: string;
+  }>();
+
+  const passwordValid = await import("./auth").then(({ verifyStoredPassword }) =>
+    verifyStoredPassword(password, user?.password_hash ?? null),
+  );
+  if (!user || user.status !== "ACTIVE" || !passwordValid) {
+    await recordLoginFailure(c.env.DB, limit.key);
+    return c.json({ error: "INVALID_CREDENTIALS" }, 401);
+  }
+
+  await clearLoginFailures(c.env.DB, limit.key);
+  const token = await createSession(c.env.DB, user.id, c.req.raw);
+  c.header("Set-Cookie", sessionCookie(token));
+  return c.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      mobile: user.mobile,
+      displayName: user.display_name,
+    },
+  });
+});
+
+app.get("/api/auth/me", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await c.env.DB.prepare(
+    "SELECT r.code, r.title_fa FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.code",
+  ).bind(user.id).all<{ code: string; title_fa: string }>();
+  return c.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      mobile: user.mobile,
+      displayName: user.display_name,
+      roles: roles.results,
+    },
+  });
+});
+
+app.post("/api/auth/logout", async (c) => {
+  await revokeSession(c.env.DB, c.req.raw);
+  c.header("Set-Cookie", expiredSessionCookie());
+  return c.json({ success: true });
+});
+
 app.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
 
 app.onError((error, c) => {
-  // Do not expose exception details or sensitive request data to clients.
   console.error("Unhandled API error", {
     requestId: c.get("requestId"),
     errorName: error.name,
