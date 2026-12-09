@@ -60,7 +60,7 @@ export const createCasePartySchema = z.discriminatedUnion("partyType", [
 export const createInvitationSchema = z.object({
   displayName: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
-  mobile: z.string().trim().regex(/^\\+[1-9][0-9]{7,14}$/).optional(),
+  mobile: z.string().trim().regex(/^\+[1-9][0-9]{7,14}$/).optional(),
   roleCode: z.enum(["EXPERT", "REVIEWER"]),
 }).strict().refine(
   (value) => Boolean(value.email || value.mobile),
