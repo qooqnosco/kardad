@@ -49,6 +49,15 @@ type CaseQuestion = {
   created_at: string;
 };
 
+type ResponseRevision = {
+  id: string;
+  question_id: string;
+  revision_number: number;
+  response_text: string;
+  created_at: string;
+  created_by_name: string;
+};
+
 type CaseForm = {
   caseNumber: string;
   authorityName: string;
@@ -278,6 +287,7 @@ function App() {
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [questions, setQuestions] = useState<CaseQuestion[]>([]);
+  const [responsesByQuestion, setResponsesByQuestion] = useState<Record<string, ResponseRevision[]>>({});
   const [questionCanWrite, setQuestionCanWrite] = useState(false);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [questionError, setQuestionError] = useState("");
@@ -434,13 +444,19 @@ function App() {
         credentials: "same-origin",
       });
       if (!response.ok) throw new Error(await responseError(response));
-      const body = await response.json() as { questions: CaseQuestion[]; canWrite: boolean };
+      const body = await response.json() as {
+        questions: CaseQuestion[];
+        responsesByQuestion?: Record<string, ResponseRevision[]>;
+        canWrite: boolean;
+      };
       setQuestions(body.questions);
+      setResponsesByQuestion(body.responsesByQuestion ?? {});
       setQuestionCanWrite(body.canWrite);
       setAnswerDrafts(Object.fromEntries(body.questions.map((question) => [question.id, question.response_text ?? ""])));
     } catch (error) {
       setQuestionError(error instanceof Error ? error.message : "دریافت پرسش‌های کارشناسی ناموفق بود.");
       setQuestions([]);
+      setResponsesByQuestion({});
       setQuestionCanWrite(false);
     } finally {
       setIsLoadingQuestions(false);
@@ -505,6 +521,7 @@ function App() {
     setQuestionFeedback("");
     setQuestionError("");
     setQuestions([]);
+    setResponsesByQuestion({});
     setQuestionCanWrite(false);
     setIsLoadingDetail(true);
     try {
@@ -726,9 +743,25 @@ function App() {
                             <p className="question-text">{question.question_text}</p>
                             {question.response_text && (
                               <div className="response-panel">
-                                <span>پاسخ ثبت‌شده</span>
+                                <span>آخرین پاسخ ثبت‌شده</span>
                                 <p>{question.response_text}</p>
                               </div>
+                            )}
+                            {(responsesByQuestion[question.id]?.length ?? 0) > 1 && (
+                              <details className="response-history">
+                                <summary>مشاهده سوابق پاسخ ({responsesByQuestion[question.id].length} نسخه)</summary>
+                                <div className="response-history-list">
+                                  {responsesByQuestion[question.id].slice(1).map((revision) => (
+                                    <article className="response-history-item" key={revision.id}>
+                                      <div className="response-history-meta">
+                                        <strong>نسخه {revision.revision_number}</strong>
+                                        <span>{revision.created_by_name} · {formatDate(revision.created_at)}</span>
+                                      </div>
+                                      <p>{revision.response_text}</p>
+                                    </article>
+                                  ))}
+                                </div>
+                              </details>
                             )}
                             {questionCanWrite && selectedCase.status !== "FINALIZED" && selectedCase.status !== "CLOSED" && (
                               <form className="answer-form" onSubmit={(event) => handleRespondQuestion(event, question.id)}>
