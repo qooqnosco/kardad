@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { PASSWORD_ITERATIONS } from "./auth-constants";
+import { derivePasswordMaterial } from "./password";
 
 const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
@@ -203,6 +205,9 @@ async function responseError(response: Response): Promise<string> {
 
   if (response.status === 429 || code === "TOO_MANY_ATTEMPTS") {
     return "تعداد تلاش‌های ورود بیش از حد مجاز است. پس از ۱۵ دقیقه دوباره تلاش کنید.";
+  }
+  if (code === "AUTH_CONFIGURATION_ERROR" || response.status === 503) {
+    return "تنظیمات امنیتی احراز هویت کامل نیست؛ ورود فعلاً در دسترس نیست.";
   }
   if (code === "INVALID_CREDENTIALS" || response.status === 401) {
     return "شناسه ورود یا گذرواژه صحیح نیست.";
@@ -765,11 +770,12 @@ function App() {
     setIsAcceptingInvite(true);
     setInviteError("");
     try {
+      const material = await derivePasswordMaterial(password);
       const response = await fetch("/api/auth/accept-invitation", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: inviteToken, password }),
+        body: JSON.stringify({ token: inviteToken, ...material }),
       });
       if (!response.ok) throw new Error(await responseError(response));
       const currentUser = await fetchCurrentUser();
@@ -788,11 +794,25 @@ function App() {
     setIsLoggingIn(true);
     setAuthError("");
     try {
+      const saltResponse = await fetch("/api/auth/salt", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier }),
+      });
+      if (!saltResponse.ok) throw new Error(await responseError(saltResponse));
+      const saltData = await saltResponse.json() as {
+        salt: string; iterations: number; algorithm: string;
+      };
+      if (saltData.iterations !== PASSWORD_ITERATIONS || saltData.algorithm !== "PBKDF2-SHA-256") {
+        throw new Error("AUTH_CONFIGURATION_ERROR");
+      }
+      const material = await derivePasswordMaterial(password, saltData.salt);
       const response = await fetch("/api/auth/login", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, ...material }),
       });
       if (!response.ok) throw new Error(await responseError(response));
       const currentUser = await fetchCurrentUser();

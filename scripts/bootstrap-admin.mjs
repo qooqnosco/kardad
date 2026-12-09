@@ -1,5 +1,30 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline";
+import { webcrypto } from "node:crypto";
+
+const PASSWORD_ITERATIONS = 600_000;
+const encoder = new TextEncoder();
+
+function toBase64Url(bytes) {
+  return Buffer.from(bytes).toString("base64url");
+}
+
+async function derivePasswordMaterial(password) {
+  const salt = webcrypto.getRandomValues(new Uint8Array(16));
+  const key = await webcrypto.subtle.importKey(
+    "raw",
+    encoder.encode(password.normalize("NFKC")),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await webcrypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: PASSWORD_ITERATIONS },
+    key,
+    256,
+  );
+  return { salt: toBase64Url(salt), verifier: toBase64Url(new Uint8Array(bits)) };
+}
 
 const BASE_URL = "https://kardad.qooqnos.workers.dev";
 
@@ -58,6 +83,7 @@ function askHidden(label) {
 function explainError(code) {
   const messages = {
     BOOTSTRAP_UNAVAILABLE: "راز یک‌بارمصرف در Worker تنظیم نشده یا مقدار واردشده درست نیست.",
+    AUTH_CONFIGURATION_ERROR: "راز امنیتی AUTH_PEPPER در Worker تنظیم نشده یا قالب آن معتبر نیست.",
     BOOTSTRAP_ALREADY_USED_OR_CONFLICT: "راه‌اندازی اولیه قبلاً انجام شده یا تعارضی در داده‌ها وجود دارد.",
     VALIDATION_FAILED: "نام، رایانامه، شماره همراه یا گذرواژه با قواعد سامانه سازگار نیست.",
     BOOTSTRAP_SERVER_ONLY: "این مسیر فقط باید از اسکریپت محلی و بدون مرورگر فراخوانی شود.",
@@ -86,6 +112,7 @@ async function main() {
   const confirmPassword = await askHidden("تکرار گذرواژه (بدون نمایش): ");
   if (password !== confirmPassword) throw new Error("دو گذرواژه یکسان نیستند.");
 
+  const material = await derivePasswordMaterial(password);
   const response = await fetch(`${BASE_URL}/api/auth/bootstrap`, {
     method: "POST",
     headers: {
@@ -96,7 +123,7 @@ async function main() {
       displayName,
       email,
       mobile,
-      password,
+      ...material,
     }),
     redirect: "error",
   });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import app from "../src/index";
-import { hashPassword, verifyStoredPassword } from "../src/auth";
+import {
+  getDummyPasswordSalt,
+  getStoredPasswordSalt,
+  hashPasswordVerifier,
+  isValidAuthPepper,
+  verifyClientPassword,
+} from "../src/auth";
 
 const unusedDb = {
   prepare: () => {
@@ -21,12 +27,31 @@ const allowedOriginEnv = {
 } as Env;
 
 describe("authentication boundary", () => {
-  it("stores passwords as salted PBKDF2 hashes and verifies them", async () => {
-    const password = "a-strong-test-password-123";
-    const encoded = await hashPassword(password);
-    expect(encoded.startsWith("pbkdf2-sha256$600000$")).toBe(true);
-    await expect(verifyStoredPassword(password, encoded)).resolves.toBe(true);
-    await expect(verifyStoredPassword("incorrect-password", encoded)).resolves.toBe(false);
+  it("stores a user-bound HMAC verifier without running PBKDF2 in the Worker", async () => {
+    const userId = "00000000-0000-4000-8000-000000000001";
+    const salt = "AAECAwQFBgcICQoLDA0ODw";
+    const verifier = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+    const pepper = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const encoded = await hashPasswordVerifier(userId, salt, verifier, pepper);
+
+    expect(encoded.startsWith("kardad-pbkdf2-sha256$600000$")).toBe(true);
+    expect(encoded.split("$")).toHaveLength(4);
+    expect(getStoredPasswordSalt(encoded)).toBe(salt);
+    await expect(verifyClientPassword(userId, encoded, salt, verifier, pepper)).resolves.toBe(true);
+    await expect(verifyClientPassword(userId, encoded, salt, "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", pepper)).resolves.toBe(false);
+    await expect(verifyClientPassword(userId, encoded, "AQECAwQFBgcICQoLDA0ODw", verifier, pepper)).resolves.toBe(false);
+    await expect(verifyClientPassword("00000000-0000-4000-8000-000000000002", encoded, salt, verifier, pepper)).resolves.toBe(false);
+    await expect(verifyClientPassword(userId, encoded, salt, verifier, "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).resolves.toBe(false);
+  });
+
+  it("validates AUTH_PEPPER and generates stable opaque dummy salts", async () => {
+    const pepper = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    expect(isValidAuthPepper(pepper)).toBe(true);
+    expect(isValidAuthPepper("short")).toBe(false);
+    const first = await getDummyPasswordSalt("missing@example.invalid", pepper);
+    await expect(getDummyPasswordSalt("missing@example.invalid", pepper)).resolves.toBe(first);
+    await expect(getDummyPasswordSalt("other@example.invalid", pepper)).resolves.not.toBe(first);
+    expect(first).toMatch(/^[A-Za-z0-9_-]{22}$/);
   });
 
   it("does not disclose a session for an unauthenticated request", async () => {
@@ -61,6 +86,21 @@ describe("authentication boundary", () => {
     const response = await app.request("/api/auth/logout", { method: "POST" }, env);
     expect(response.status).toBe(200);
     expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+  });
+
+  it("reports missing AUTH_PEPPER before returning a login salt", async () => {
+    const response = await app.request(
+      "/api/auth/salt",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: "admin@example.invalid" }),
+      },
+      env,
+    );
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "AUTH_CONFIGURATION_ERROR" });
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
   });
 
   it("keeps administrator bootstrap disabled unless a Worker secret is configured", async () => {
@@ -195,7 +235,7 @@ describe("authentication boundary", () => {
   it("rejects malformed invitation acceptance input before accessing the database", async () => {
     const response = await app.request(
       "/api/auth/accept-invitation",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: "bad", password: "short" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: "bad", salt: "short", verifier: "short" }) },
       env,
     );
     expect(response.status).toBe(422);
@@ -244,7 +284,11 @@ describe("authentication boundary", () => {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: "a".repeat(64), password: "strong-passphrase-123" }),
+        body: JSON.stringify({
+          token: "a".repeat(64),
+          salt: "AAECAwQFBgcICQoLDA0ODw",
+          verifier: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        }),
       },
       invitationEnv,
     );

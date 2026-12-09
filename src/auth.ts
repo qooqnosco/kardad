@@ -1,10 +1,17 @@
+import { PASSWORD_ITERATIONS, PASSWORD_STORAGE_SCHEME } from "./auth-constants";
+
 const encoder = new TextEncoder();
 const SESSION_COOKIE = "__Host-kardad_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
-const PASSWORD_ITERATIONS = 600_000;
-const DUMMY_SALT = new Uint8Array([17, 42, 91, 6, 73, 12, 55, 99, 31, 88, 4, 61, 27, 10, 80, 3]);
+const PASSWORD_SALT_BYTES = 16;
+const PASSWORD_VERIFIER_BYTES = 32;
+const DUMMY_SALT = "AAECAwQFBgcICQoLDA0ODw";
+const DUMMY_VERIFIER = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
-export type AuthBindings = Env & { BOOTSTRAP_SECRET?: string };
+export type AuthBindings = Env & {
+  BOOTSTRAP_SECRET?: string;
+  AUTH_PEPPER?: string;
+};
 
 export type AuthUser = {
   id: string;
@@ -35,46 +42,100 @@ function constantTimeEqual(a: string, b: string): boolean {
   const length = Math.max(a.length, b.length);
   let difference = a.length ^ b.length;
   for (let i = 0; i < length; i += 1) {
-    difference |= (a.charCodeAt(i % (a.length || 1)) || 0) ^
-      (b.charCodeAt(i % (b.length || 1)) || 0);
+    difference |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
   }
   return difference === 0;
 }
 
-async function derivePassword(password: string, salt: Uint8Array, iterations: number): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    key,
-    256,
-  );
-  return toBase64Url(new Uint8Array(bits));
-}
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const digest = await derivePassword(password, salt, PASSWORD_ITERATIONS);
-  return `pbkdf2-sha256$${PASSWORD_ITERATIONS}$${toBase64Url(salt)}$${digest}`;
-}
-
-export async function verifyStoredPassword(password: string, stored: string | null): Promise<boolean> {
-  if (!stored) {
-    await derivePassword(password, DUMMY_SALT, PASSWORD_ITERATIONS);
-    return false;
-  }
-  const [algorithm, rawIterations, rawSalt, expected] = stored.split("$");
-  const iterations = Number(rawIterations);
-  if (algorithm !== "pbkdf2-sha256" || !Number.isInteger(iterations) || iterations < 100_000 || iterations > 1_000_000 || !rawSalt || !expected) {
-    await derivePassword(password, DUMMY_SALT, PASSWORD_ITERATIONS);
-    return false;
-  }
+function isCanonicalBase64Url(value: string, byteLength: number): boolean {
   try {
-    const actual = await derivePassword(password, fromBase64Url(rawSalt), iterations);
-    return constantTimeEqual(actual, expected);
+    const bytes = fromBase64Url(value);
+    return bytes.length === byteLength && toBase64Url(bytes) === value;
   } catch {
-    await derivePassword(password, DUMMY_SALT, PASSWORD_ITERATIONS);
     return false;
   }
+}
+
+export function isValidAuthPepper(pepper: string | undefined): pepper is string {
+  return typeof pepper === "string" &&
+    /^[A-Za-z0-9_-]{43}$/.test(pepper) &&
+    isCanonicalBase64Url(pepper, 32);
+}
+
+export function isValidPasswordMaterial(salt: string, verifier: string): boolean {
+  return /^[A-Za-z0-9_-]{22}$/.test(salt) &&
+    /^[A-Za-z0-9_-]{43}$/.test(verifier) &&
+    isCanonicalBase64Url(salt, PASSWORD_SALT_BYTES) &&
+    isCanonicalBase64Url(verifier, PASSWORD_VERIFIER_BYTES);
+}
+
+async function hmacDigest(pepper: string, message: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    fromBase64Url(pepper),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  return toBase64Url(new Uint8Array(digest));
+}
+
+async function passwordMaterialDigest(userId: string, salt: string, verifier: string, pepper: string): Promise<string> {
+  const message = `${PASSWORD_STORAGE_SCHEME}\n${PASSWORD_ITERATIONS}\n${userId}\n${salt}\n${verifier}`;
+  return hmacDigest(pepper, message);
+}
+
+type ParsedPasswordHash = { salt: string; digest: string };
+
+function parsePasswordHash(stored: string | null): ParsedPasswordHash | null {
+  if (!stored) return null;
+  const [scheme, rawIterations, salt, digest, extra] = stored.split("$");
+  if (
+    extra !== undefined ||
+    scheme !== PASSWORD_STORAGE_SCHEME ||
+    Number(rawIterations) !== PASSWORD_ITERATIONS ||
+    !salt || !digest ||
+    !isValidPasswordMaterial(salt, digest)
+  ) return null;
+  return { salt, digest };
+}
+
+export function getStoredPasswordSalt(stored: string | null): string | null {
+  return parsePasswordHash(stored)?.salt ?? null;
+}
+
+export async function getDummyPasswordSalt(identifier: string, pepper: string): Promise<string> {
+  const digest = fromBase64Url(await hmacDigest(pepper, `kardad-login-salt-v1\n${identifier}`));
+  return toBase64Url(digest.slice(0, PASSWORD_SALT_BYTES));
+}
+
+export async function hashPasswordVerifier(
+  userId: string, salt: string, verifier: string, pepper: string | undefined,
+): Promise<string> {
+  if (!isValidAuthPepper(pepper)) throw new Error("AUTH_CONFIGURATION_ERROR");
+  if (!isValidPasswordMaterial(salt, verifier)) throw new Error("INVALID_PASSWORD_MATERIAL");
+  const digest = await passwordMaterialDigest(userId, salt, verifier, pepper);
+  return `${PASSWORD_STORAGE_SCHEME}$${PASSWORD_ITERATIONS}$${salt}$${digest}`;
+}
+
+export async function verifyClientPassword(
+  userId: string | null, stored: string | null, salt: string, verifier: string, pepper: string,
+): Promise<boolean> {
+  const parsed = parsePasswordHash(stored);
+  const validMaterial = isValidPasswordMaterial(salt, verifier);
+  const safeSalt = validMaterial ? salt : DUMMY_SALT;
+  const safeVerifier = validMaterial ? verifier : DUMMY_VERIFIER;
+  const candidate = await passwordMaterialDigest(
+    userId ?? "kardad-unknown-user", safeSalt, safeVerifier, pepper,
+  );
+  if (!userId || !parsed || !validMaterial) {
+    constantTimeEqual(candidate, "A".repeat(43));
+    return false;
+  }
+  const saltMatches = constantTimeEqual(parsed.salt, salt);
+  const digestMatches = constantTimeEqual(parsed.digest, candidate);
+  return saltMatches && digestMatches;
 }
 
 function readCookie(request: Request, name: string): string | null {
