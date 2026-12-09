@@ -547,7 +547,6 @@ app.post("/api/auth/accept-invitation", async (c) => {
 
   const userId = crypto.randomUUID();
   const passwordHash = await hashPassword(parsed.data.password);
-  const roleId = crypto.randomUUID();
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(
