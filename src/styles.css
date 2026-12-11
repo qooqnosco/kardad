@@ -1068,3 +1068,157 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .nav-group-chevron, .mobile-nav-toggle { transition: none !important; }
 }
+
+
+/* رنگ‌بندی هویتی ناوبر کارداد */
+.sidebar {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(59, 130, 246, .08), transparent 38%),
+    linear-gradient(180deg, #f8fbff 0%, #f2f6fb 100%);
+  border-left-color: #dce6f0;
+}
+.sidebar .brand-mark {
+  background: linear-gradient(145deg, #246b9e 0%, #174766 100%);
+  box-shadow: 0 7px 18px rgba(23, 71, 102, .22);
+}
+.sidebar-divider { background: #dfe8f1; }
+.nav-group {
+  padding: 7px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.nav-group-active {
+  background: rgba(255,255,255,.58);
+  border-color: rgba(210, 224, 236, .72);
+}
+.nav-tone-blue {
+  --nav-accent: #2469a5;
+  --nav-soft: #e6f1fb;
+  --nav-soft-strong: #d4e8f8;
+  --nav-border: #c6def0;
+  --nav-hover: #f0f7fc;
+}
+.nav-tone-teal {
+  --nav-accent: #168477;
+  --nav-soft: #e2f4f0;
+  --nav-soft-strong: #cfece5;
+  --nav-border: #bfe3da;
+  --nav-hover: #f0faf7;
+}
+.nav-tone-violet {
+  --nav-accent: #7654ae;
+  --nav-soft: #f0eafb;
+  --nav-soft-strong: #e4d9f7;
+  --nav-border: #d9cbf0;
+  --nav-hover: #f8f5fd;
+}
+.nav-tone-amber {
+  --nav-accent: #a96b16;
+  --nav-soft: #fbf0dc;
+  --nav-soft-strong: #f5e3bf;
+  --nav-border: #ecd7ae;
+  --nav-hover: #fdf9f0;
+}
+.nav-tone-rose {
+  --nav-accent: #b34f68;
+  --nav-soft: #faeaf0;
+  --nav-soft-strong: #f4d9e2;
+  --nav-border: #edc9d5;
+  --nav-hover: #fdf5f8;
+}
+.nav-tone-slate {
+  --nav-accent: #52677d;
+  --nav-soft: #e9eff5;
+  --nav-soft-strong: #dbe5ef;
+  --nav-border: #d0dce8;
+  --nav-hover: #f4f7fa;
+}
+.nav-group-title {
+  min-height: 37px;
+  padding: 0 9px;
+  color: var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-soft) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--nav-border) 55%, transparent);
+}
+.nav-group-title:hover,
+.nav-group-title:focus-visible {
+  color: var(--nav-accent);
+  background: var(--nav-soft);
+}
+.nav-group-title::before {
+  width: 7px;
+  height: 7px;
+  flex-basis: 7px;
+  background: var(--nav-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nav-accent) 13%, transparent);
+}
+.nav-group-count {
+  color: var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-accent) 12%, white);
+}
+.nav-group-active .nav-group-count {
+  color: var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-accent) 18%, white);
+}
+.nav-group-chevron { color: var(--nav-accent); }
+.nav-item {
+  color: #4b5f73;
+  border-color: transparent;
+}
+.nav-icon {
+  color: var(--nav-accent);
+  background: var(--nav-soft);
+  border: 1px solid color-mix(in srgb, var(--nav-border) 65%, white);
+  box-shadow: 0 2px 5px rgba(29, 55, 79, .045);
+}
+.nav-item:not(.active):hover {
+  color: var(--nav-accent);
+  background: var(--nav-hover);
+  border-color: var(--nav-border);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--nav-accent) 10%, transparent);
+}
+.nav-item:not(.active):hover .nav-icon {
+  color: var(--nav-accent);
+  background: var(--nav-soft-strong);
+}
+.nav-item.active {
+  color: var(--nav-accent);
+  background: var(--nav-soft);
+  border-color: var(--nav-border);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--nav-accent) 10%, transparent);
+}
+.nav-item.active::after { background: var(--nav-accent); }
+.nav-item.active .nav-icon {
+  color: #fff;
+  background: var(--nav-accent);
+  border-color: var(--nav-accent);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--nav-accent) 27%, transparent);
+}
+.nav-item.nav-sub-item {
+  color: color-mix(in srgb, var(--nav-accent) 78%, #52677d);
+}
+.nav-item.nav-sub-item .nav-icon {
+  color: var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-soft) 70%, white);
+}
+.nav-item.nav-sub-item.active .nav-icon {
+  color: #fff;
+  background: var(--nav-accent);
+}
+.sidebar-footer {
+  border-top-color: #dfe8f1;
+  color: #657b8f;
+}
+.sidebar-footer .status-dot-online { background: #17a477; }
+@media (max-width: 720px) {
+  .sidebar {
+    background:
+      radial-gradient(ellipse at 100% 0%, rgba(59, 130, 246, .09), transparent 42%),
+      linear-gradient(180deg, #f8fbff 0%, #f2f6fb 100%);
+  }
+  .nav-group-active {
+    background: rgba(255,255,255,.82);
+    border-color: #dce7f0;
+  }
+}

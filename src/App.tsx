@@ -18,6 +18,15 @@ const modules = [
   { id: "users", title: "کاربران و دسترسی‌ها", icon: "♧", group: "مدیریت" },
 ] as const;
 
+const navGroupTones: Record<string, string> = {
+  "اصلی": "blue",
+  "پرونده‌ها": "teal",
+  "اطلاعات پایه": "violet",
+  "محاسبات": "amber",
+  "خروجی‌ها": "rose",
+  "مدیریت": "slate",
+};
+
 type ModuleId = (typeof modules)[number]["id"];
 type AuthStatus = "loading" | "anonymous" | "authenticated";
 
@@ -1227,8 +1236,10 @@ function App() {
             const groupId = `nav-group-links-${groupIndex}`;
             const isActiveGroup = group === selectedModule.group;
 
+            const tone = navGroupTones[group] ?? "blue";
+
             return (
-              <section className={`nav-group ${isActiveGroup ? "nav-group-active" : ""}`} key={group}>
+              <section className={`nav-group nav-tone-${tone} ${isActiveGroup ? "nav-group-active" : ""}`} key={group}>
                 <button
                   className="nav-group-title"
                   type="button"
