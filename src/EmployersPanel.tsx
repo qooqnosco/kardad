@@ -9,6 +9,7 @@ import {
   type ParsedEmployerSheet,
 } from "./employer-workbook";
 import { ExportReportButton, type ExportColumn } from "./ExportReportModal";
+import { exportEmployerImportWorkbook, type EmployerImportWorkbookSheet } from "./exportDocuments";
 
 function TrashIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3.5 3v7m5-7v7" /></svg>;
@@ -16,6 +17,18 @@ function TrashIcon() {
 
 function PencilIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m4 16.5-.8 4.3 4.3-.8L19 8.5a2.8 2.8 0 0 0-4-4L4 16.5Z" /><path d="m13.5 6 4.5 4.5" /></svg>;
+}
+
+function ExcelExportIcon() {
+  return (
+    <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+      <path d="M9 2h11l4 4v19H9z" />
+      <path d="M20 2v5h4" />
+      <path className="excel-fold" d="M3 8h12v15H3z" />
+      <path className="excel-x" d="m6 12 6 8m0-8-6 8" />
+      <path className="excel-download" d="M20 13v7m-3-3 3 3 3-3" />
+    </svg>
+  );
 }
 
 function ExcelImportIcons() {
@@ -268,6 +281,9 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   const [savingWage,setSavingWage]=useState(false);
   const [wageError,setWageError]=useState("");
   const [wageFeedback,setWageFeedback]=useState("");
+  const [isExportingEmployerWorkbook, setIsExportingEmployerWorkbook] = useState(false);
+  const [employerWorkbookError, setEmployerWorkbookError] = useState("");
+  const [employerWorkbookFeedback, setEmployerWorkbookFeedback] = useState("");
 
   const [parsedFile, setParsedFile] = useState<ParsedEmployerWorkbook | null>(null);
   const [parseError, setParseError] = useState("");
@@ -504,6 +520,80 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       setEmployerError(safeUserError(error, "ثبت کارفرما ناموفق بود."));
     } finally {
       setIsSavingEmployer(false);
+    }
+  }
+
+  async function handleExportEmployerWorkbook() {
+    if (!pageEmployer) return;
+    setEmployerWorkbookError("");
+    setEmployerWorkbookFeedback("");
+    if (pageEmployer.versions.length === 0) {
+      setEmployerWorkbookError("برای این کارفرما جدول مزدی ثبت نشده است؛ ابتدا یک نسخه از جدول مزد وارد کنید.");
+      return;
+    }
+    if (pageEmployer.versions.length > 20) {
+      setEmployerWorkbookError("قالب ورود کارداد حداکثر ۲۰ شیت را پشتیبانی می‌کند؛ تعداد نسخه‌های این کارفرما بیشتر از این حد است.");
+      return;
+    }
+
+    setIsExportingEmployerWorkbook(true);
+    try {
+      const detailById: Record<string, EmployerVersionDetail> = { ...versionDetails };
+      const missingVersions = pageEmployer.versions.filter((version) => !detailById[version.id]);
+
+      for (let offset = 0; offset < missingVersions.length; offset += 4) {
+        const batch = missingVersions.slice(offset, offset + 4);
+        const loaded = await Promise.all(batch.map(async (version) => {
+          const response = await fetch("/api/employers/" + pageEmployer.id + "/versions/" + version.id, {
+            credentials: "same-origin",
+          });
+          if (!response.ok) throw new Error(await readError(response));
+          const detail = await response.json() as EmployerVersionDetail;
+          if (!detail.version?.version_id || !Array.isArray(detail.rows)) {
+            throw new Error("ساختار اطلاعات یکی از نسخه‌های جدول مزد کامل نیست.");
+          }
+          return [version.id, detail] as const;
+        }));
+        loaded.forEach(([versionId, detail]) => { detailById[versionId] = detail; });
+      }
+
+      const sheets: EmployerImportWorkbookSheet[] = pageEmployer.versions.map((version) => {
+        const detail = detailById[version.id];
+        if (!detail) throw new Error("دریافت یکی از نسخه‌های جدول مزد کامل نشد.");
+        if (!detail.rows.length) {
+          throw new Error("جدول مزد سال " + detail.version.version_label + " ردیف ندارد؛ ابتدا اطلاعات آن را تکمیل کنید.");
+        }
+        const effectiveFromJalali = isoJalaliInput(detail.version.effective_from);
+        if (!effectiveFromJalali) {
+          throw new Error("تاریخ شروع اعتبار جدول مزد سال " + detail.version.version_label + " معتبر نیست.");
+        }
+        const decimalFromHundredths = (value: number | null) =>
+          value === null || value === undefined ? null : hundredthsInput(value);
+        return {
+          versionLabel: detail.version.version_label || version.version_label,
+          effectiveFromJalali,
+          multiplier: detail.version.multiplier_decimal,
+          baseSalaryRial: decimalFromHundredths(detail.version.base_salary_rial_hundredths),
+          rows: detail.rows.map((row) => ({
+            jobGroup: row.job_group,
+            baseSeniorityRate: decimalFromHundredths(row.base_seniority_rate_hundredths),
+            jobWageRial: hundredthsInput(row.job_wage_rial_hundredths),
+            seniorityPoints: row.seniority_points,
+            rowMultiplier: row.row_multiplier_decimal || detail.version.multiplier_decimal,
+            rowBaseSalaryRial: decimalFromHundredths(
+              row.row_base_salary_rial_hundredths ?? detail.version.base_salary_rial_hundredths,
+            ),
+          })),
+        };
+      });
+
+      setVersionDetails((current) => ({ ...current, ...detailById }));
+      await exportEmployerImportWorkbook({ employerName: pageEmployer.legal_name, sheets });
+      setEmployerWorkbookFeedback("فایل نمونهٔ اکسل با قالب قابل ورود به کارداد ساخته شد.");
+    } catch (error) {
+      setEmployerWorkbookError(safeUserError(error, "ساخت فایل نمونهٔ اکسل ناموفق بود؛ اطلاعات نسخه‌های کارفرما را بررسی کنید."));
+    } finally {
+      setIsExportingEmployerWorkbook(false);
     }
   }
 
@@ -990,7 +1080,21 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
               <h2>{pageEmployer?.legal_name ?? "پرونده کارفرما"}</h2>
               <p>مشخصات کارفرما، نسخه‌های طرح و جداول گروه و مزد</p>
             </div>
+            {pageEmployer && (
+              <button
+                className="employer-sample-export-button"
+                type="button"
+                onClick={() => void handleExportEmployerWorkbook()}
+                disabled={isLoading || isExportingEmployerWorkbook || pageEmployer.versions.length === 0}
+                title={pageEmployer.versions.length === 0 ? "برای این کارفرما جدول مزدی ثبت نشده است" : "دانلود نمونه اکسل قابل ورود"}
+              >
+                <ExcelExportIcon />
+                <span>{isExportingEmployerWorkbook ? "در حال ساخت فایل..." : "دانلود نمونه اکسل"}</span>
+              </button>
+            )}
           </div>
+          {employerWorkbookFeedback && <div className="form-success" role="status">{employerWorkbookFeedback}</div>}
+          {employerWorkbookError && <div className="form-error inline-error" role="alert">{employerWorkbookError}</div>}
           {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
           {isLoading ? (
             <div className="inline-loading">در حال دریافت پرونده کارفرما...</div>
