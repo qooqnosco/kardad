@@ -630,6 +630,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       );
       setParsedFile(null);
       setIncludedSheets([]);
+      setShowImporter(false);
       setTargetEmployerId(body.employerId);
       await refreshEmployers();
       onOpenEmployer(body.employerId);
@@ -670,23 +671,100 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   return (
     <div className="employers-layout">
       {view === "list" && (
-        <section className="content-card">
+        <section className="content-card employer-list-page">
+          {isAdmin && (
+            <input ref={workbookInputRef} className="employer-file-input" id="employer-workbook-file" type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(event) => void handleFileChange(event)} disabled={isParsing || isImporting}
+              tabIndex={-1} aria-hidden="true" />
+          )}
           <div className="card-heading">
             <div>
               <h2>فهرست کارفرمایان</h2>
-              <p>برای مشاهده پرونده، گروه‌های شغلی و جدول مزد، نام کارفرما را انتخاب کنید.</p>
+              <p>برای مشاهده مشخصات و جدول مزد، نام کارفرما را انتخاب کنید.</p>
             </div>
+            {isAdmin && (
+              <button className="primary-button action-import" type="button" onClick={openWorkbookPicker} disabled={isParsing || isImporting}>
+                ورود دفترچه و جدول مزد از Excel
+              </button>
+            )}
           </div>
           {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
           {employerListError && <div className="form-error inline-error" role="alert">{employerListError}</div>}
           {employerListFeedback && <div className="form-success" role="status">{employerListFeedback}</div>}
+          {!isLoading && employers.length > 0 && (
+            <div className="employer-list-toolbar">
+              <div className="employer-search-row">
+                <label htmlFor="employer-search">
+                  جست‌وجو
+                  <input id="employer-search" type="search" value={employerSearch}
+                    onChange={(event) => setEmployerSearch(event.target.value)}
+                    placeholder="نام کارفرما، شناسه ملی یا شماره ثبت" />
+                </label>
+                <label htmlFor="employer-search-field">
+                  جست‌وجو در
+                  <select id="employer-search-field" value={employerSearchField} onChange={(event) => setEmployerSearchField(event.target.value)}>
+                    <option value="ALL">همه مشخصات</option>
+                    <option value="legal_name">نام کارفرما</option>
+                    <option value="national_id">شناسه ملی</option>
+                    <option value="registration_number">شماره ثبت</option>
+                    <option value="employer_type">نوع کارفرما</option>
+                    <option value="province">استان</option>
+                    <option value="city">شهر</option>
+                    <option value="address">نشانی</option>
+                  </select>
+                </label>
+              </div>
+              <div className="employer-filter-grid">
+                <label htmlFor="employer-filter-type">نوع کارفرما
+                  <select id="employer-filter-type" value={employerTypeFilter} onChange={(event) => setEmployerTypeFilter(event.target.value)}>
+                    <option value="ALL">همه انواع</option>
+                    {employerFilterOptions.types.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label htmlFor="employer-filter-province">استان
+                  <select id="employer-filter-province" value={provinceFilter} onChange={(event) => setProvinceFilter(event.target.value)}>
+                    <option value="ALL">همه استان‌ها</option>
+                    {employerFilterOptions.provinces.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label htmlFor="employer-filter-city">شهر
+                  <select id="employer-filter-city" value={cityFilter} onChange={(event) => setCityFilter(event.target.value)}>
+                    <option value="ALL">همه شهرها</option>
+                    {employerFilterOptions.cities.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label htmlFor="employer-filter-status">وضعیت
+                  <select id="employer-filter-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                    <option value="ALL">همه وضعیت‌ها</option>
+                    <option value="ACTIVE">فعال</option>
+                    <option value="INACTIVE">غیرفعال</option>
+                    <option value="UNDER_REVIEW">در بررسی</option>
+                  </select>
+                </label>
+                <label htmlFor="employer-filter-year">سال جدول مزد
+                  <select id="employer-filter-year" value={wageYearFilter} onChange={(event) => setWageYearFilter(event.target.value)}>
+                    <option value="ALL">همه سال‌ها</option>
+                    {employerFilterOptions.years.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="employer-filter-footer">
+                <span>{new Intl.NumberFormat("fa-IR").format(filteredEmployers.length)} کارفرما از {new Intl.NumberFormat("fa-IR").format(employers.length)} مورد</span>
+                <button className="employer-filter-reset" type="button" onClick={resetEmployerFilters}>پاک کردن فیلترها</button>
+              </div>
+            </div>
+          )}
           {isLoading ? (
             <div className="inline-loading">در حال دریافت کارفرمایان...</div>
           ) : employers.length === 0 ? (
-            <div className="question-empty">هنوز کارفرمایی ثبت نشده است. از زیرمنوی «کارفرما جدید» برای ثبت دستی یا ورود فایل اکسل استفاده کنید.</div>
+            <div className="question-empty">هنوز کارفرمایی ثبت نشده است.</div>
           ) : (
+            {filteredEmployers.length === 0 ? (
+              <div className="question-empty">با این جست‌وجو و فیلترها کارفرمایی پیدا نشد.</div>
+            ) : (
             <div className="employer-list">
-              {employers.map((employer) => (
+              {filteredEmployers.map((employer) => (
               <div className="employer-list-item" key={employer.id}>
                 <div className="employer-row">
                   <button
@@ -699,6 +777,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                     <div className="employer-info">
                       <strong>{employer.legal_name}</strong>
                       <span>{employer.employer_type || "نوع کارفرما ثبت نشده"} · {employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</span>
+                      {(employer.province || employer.city) && <small className="employer-location-summary">{[employer.province, employer.city].filter(Boolean).join("، ")}</small>}
                       <small>
                         {employer.versions.length
                           ? `${employer.versions.length} نسخه مزد: ${employer.versions.map((version) => version.version_label).join("، ")}`
@@ -729,6 +808,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
               </div>
               ))}
             </div>
+            )}
           )}
           {!isAdmin && (
             <p className="permission-note">مشاهده اطلاعات کارفرمایان برای شما فعال است؛ ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
@@ -736,6 +816,119 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
         </section>
       )}
 
+
+          {showImporter && isAdmin && (
+                    <section className="content-card employer-import-card">
+          <div className="card-heading">
+            <div>
+              <h2>ورود دفترچه و جدول مزد</h2>
+              {parsedFile && <small className="employer-import-file-name">{parsedFile.originalFilename}</small>}
+            </div>
+            <button className="secondary-button action-close" type="button" onClick={closeImporter} aria-label="بستن پنجره ورود فایل">بستن</button>
+          </div>
+
+          {importFeedback && <div className="form-success" role="status">{importFeedback}</div>}
+          {importError && <div className="form-error inline-error" role="alert">{importError}</div>}
+          {parseError && <div className="form-error inline-error" role="alert">{parseError}</div>}
+
+          {isParsing && <div className="inline-loading">در حال خواندن فایل...</div>}
+
+          {parsedFile && (
+            <form className="employer-import-form" onSubmit={handleImport}>
+              <div className="form-section-title">تطبیق کارفرما و اطلاعات نسخه‌ها</div>
+              <div className="employer-form-grid">
+                <div className="field">
+                  <label htmlFor="import-employer-existing">کارفرمای مقصد</label>
+                  <select id="import-employer-existing" value={targetEmployerId} onChange={(event) => handleEmployerSelection(event.target.value)}>
+                    <option value="">ثبت کارفرمای جدید بر اساس نام زیر</option>
+                    {employers.map((employer) => <option key={employer.id} value={employer.id}>{employer.legal_name}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-name">نام کارفرما / شرکت *</label>
+                  <input id="import-employer-name" value={targetEmployer.legalName} onChange={(event) => handleTargetNameChange(event.target.value)} required minLength={2} maxLength={200} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-national-id">شناسه ملی (اختیاری)</label>
+                  <input id="import-employer-national-id" value={targetEmployer.nationalId} onChange={(event) => setTargetEmployer({ ...targetEmployer, nationalId: event.target.value })} maxLength={32} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-reg">شماره ثبت (اختیاری)</label>
+                  <input id="import-employer-reg" value={targetEmployer.registrationNumber} onChange={(event) => setTargetEmployer({ ...targetEmployer, registrationNumber: event.target.value })} maxLength={80} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-kind">نوع کارفرما (اختیاری)</label>
+                  <input id="import-employer-kind" value={targetEmployer.employerType} onChange={(event) => setTargetEmployer({ ...targetEmployer, employerType: event.target.value })} maxLength={100} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-province">استان</label>
+                  <input id="import-employer-province" value={targetEmployer.province} onChange={(event) => setTargetEmployer({ ...targetEmployer, province: event.target.value })} maxLength={100} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-city">شهر</label>
+                  <input id="import-employer-city" value={targetEmployer.city} onChange={(event) => setTargetEmployer({ ...targetEmployer, city: event.target.value })} maxLength={100} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-address">نشانی (اختیاری)</label>
+                  <input id="import-employer-address" value={targetEmployer.address} onChange={(event) => setTargetEmployer({ ...targetEmployer, address: event.target.value })} maxLength={1000} />
+                </div>
+              </div>
+
+              <div className="import-sheet-list">
+                {parsedFile.sheets.map((sheet) => {
+                  const included = selectedSheetSet.has(sheet.sheetName);
+                  const mismatch = Boolean(
+                    targetEmployer.legalName.trim() &&
+                    (!sheet.employerNameInSheet || normalizeEmployerName(sheet.employerNameInSheet) !== normalizeEmployerName(targetEmployer.legalName)),
+                  );
+                  const duplicate = included && versionAlreadyExists(sheet, selectedImportEmployer);
+                  return (
+                    <article className={`import-sheet-row ${included ? "" : "sheet-excluded"}`} key={sheet.sheetName}>
+                      <label className="sheet-checkbox">
+                        <input type="checkbox" checked={included} onChange={() => toggleSheet(sheet.sheetName)} />
+                        <span />
+                      </label>
+                      <div className="sheet-main">
+                        <strong>شیت «{sheet.sheetName}» · نسخه سال {sheet.versionLabel}</strong>
+                        <span>عنوان داخل فایل: {sheet.employerNameInSheet || "نام کارفرما نامشخص"}</span>
+                        <small>تاریخ اجرا: {formatEffectiveDate(sheet.effectiveFrom)} · {sheet.rows.length} ردیف گروه · ضریب مزد: {sheet.multiplier ?? "در فایل مشخص نیست"}</small>
+                        {mismatch && <em>{sheet.employerNameInSheet ? (included ? "عنوان این شیت با کارفرمای مقصد متفاوت است؛ برای ورود تأیید لازم است." : "عنوان متفاوت دارد و برای جلوگیری از انتساب اشتباه، پیش‌فرض کنار گذاشته شده است.") : "نام کارفرما در عنوان شیت قابل استخراج نیست؛ بازبینی و تأیید لازم است."}</em>}
+                        {duplicate && <em>برای این سال از قبل نسخه‌ای ثبت شده است؛ این نسخه بازنویسی نمی‌شود.</em>}
+                        {sheet.warnings.map((warning) => <small className="sheet-warning" key={warning}>{warning}</small>)}
+                      </div>
+                      <span className="sheet-status">{included ? (duplicate ? "تکراری" : "انتخاب شده") : "نادیده‌گرفته‌شده"}</span>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {parsedFile.warnings.map((warning) => <p className="import-warning" key={warning}>{warning}</p>)}
+              {sheetNameMismatches.length > 0 && (
+                <label className="import-confirmation">
+                  <input type="checkbox" checked={confirmMismatch} onChange={(event) => setConfirmMismatch(event.target.checked)} />
+                  تأیید می‌کنم همه شیت‌های انتخاب‌شده، با وجود تفاوت عنوان داخلی، متعلق به کارفرمای مقصد هستند.
+                </label>
+              )}
+              {duplicateSheets.length > 0 && (
+                <p className="form-error inline-error">سال‌های تکراری را از انتخاب خارج کنید یا نسخه موجود را جداگانه بررسی کنید. داده قبلی هیچ‌گاه خودکار جایگزین نمی‌شود.</p>
+              )}
+
+              <div className="form-actions">
+                <button className="secondary-button action-cancel" type="button" onClick={closeImporter}>
+                  لغو فایل
+                </button>
+                <button
+                  className="primary-button action-import"
+                  type="submit"
+                  disabled={isImporting || selectedSheets.length === 0 || targetEmployer.legalName.trim().length < 2 || (sheetNameMismatches.length > 0 && !confirmMismatch) || duplicateSheets.length > 0}
+                >
+                  {isImporting ? "در حال ثبت نسخه‌ها..." : "ثبت اطلاعات"}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+          )}
       {view === "detail" && (
         <section className="content-card employer-detail-page">
           <div className="employer-page-toolbar">
@@ -906,11 +1099,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                 <h2>کارفرما جدید</h2>
                 <p>مشخصات پایه را دستی ثبت کنید یا دفترچه و جدول مزد را از فایل Excel وارد کنید.</p>
               </div>
-              {isAdmin && (
-                <button className="primary-button action-import" type="button" onClick={() => setShowImporter((value) => !value)}>
-                  {showImporter ? "بستن ورود اکسل" : "ورود دفترچه و جدول مزد از Excel"}
-                </button>
-              )}
+)}
             </div>
             {employerFeedback && <div className="form-success" role="status">{employerFeedback}</div>}
             {employerError && <div className="form-error inline-error" role="alert">{employerError}</div>}
@@ -959,125 +1148,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
               <p className="permission-note">ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
             )}
           </section>
-          {showImporter && isAdmin && (
-                    <section className="content-card employer-import-card">
-          <div className="card-heading">
-            <div>
-              <h2>ورود دفترچه و جدول مزد از Excel</h2>
-              <p>هر فایل برای یک کارفرماست؛ هر شیت با تاریخ اجرای خودش به‌عنوان نسخه مستقل نگهداری می‌شود.</p>
-            </div>
-            <span className="import-file-tag">XLSX</span>
-          </div>
 
-          {importFeedback && <div className="form-success" role="status">{importFeedback}</div>}
-          {importError && <div className="form-error inline-error" role="alert">{importError}</div>}
-          {parseError && <div className="form-error inline-error" role="alert">{parseError}</div>}
-
-          <div className="employer-upload-zone">
-            <label htmlFor="employer-workbook-file">انتخاب فایل اکسل کارفرما</label>
-            <input
-              id="employer-workbook-file"
-              type="file"
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={(event) => void handleFileChange(event)}
-              disabled={isParsing || isImporting}
-            />
-            <small>حداکثر حجم ۱۰ مگابایت؛ شیت‌های پنهان وارد نمی‌شوند.</small>
-            {isParsing && <span className="inline-loading">در حال خواندن ساختار و داده‌های فایل...</span>}
-            {parsedFile && <span className="selected-file-name">{parsedFile.originalFilename} · {parsedFile.sheets.length} شیت قابل بررسی</span>}
-          </div>
-
-          {parsedFile && (
-            <form className="employer-import-form" onSubmit={handleImport}>
-              <div className="form-section-title">تطبیق کارفرما و اطلاعات نسخه‌ها</div>
-              <div className="employer-form-grid">
-                <div className="field">
-                  <label htmlFor="import-employer-existing">کارفرمای مقصد</label>
-                  <select id="import-employer-existing" value={targetEmployerId} onChange={(event) => handleEmployerSelection(event.target.value)}>
-                    <option value="">ثبت کارفرمای جدید بر اساس نام زیر</option>
-                    {employers.map((employer) => <option key={employer.id} value={employer.id}>{employer.legal_name}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="import-employer-name">نام کارفرما / شرکت *</label>
-                  <input id="import-employer-name" value={targetEmployer.legalName} onChange={(event) => handleTargetNameChange(event.target.value)} required minLength={2} maxLength={200} />
-                </div>
-                <div className="field">
-                  <label htmlFor="import-employer-national-id">شناسه ملی (اختیاری)</label>
-                  <input id="import-employer-national-id" value={targetEmployer.nationalId} onChange={(event) => setTargetEmployer({ ...targetEmployer, nationalId: event.target.value })} maxLength={32} />
-                </div>
-                <div className="field">
-                  <label htmlFor="import-employer-reg">شماره ثبت (اختیاری)</label>
-                  <input id="import-employer-reg" value={targetEmployer.registrationNumber} onChange={(event) => setTargetEmployer({ ...targetEmployer, registrationNumber: event.target.value })} maxLength={80} />
-                </div>
-                <div className="field">
-                  <label htmlFor="import-employer-kind">نوع کارفرما (اختیاری)</label>
-                  <input id="import-employer-kind" value={targetEmployer.employerType} onChange={(event) => setTargetEmployer({ ...targetEmployer, employerType: event.target.value })} maxLength={100} />
-                </div>
-                <div className="field">
-                  <label htmlFor="import-employer-address">نشانی (اختیاری)</label>
-                  <input id="import-employer-address" value={targetEmployer.address} onChange={(event) => setTargetEmployer({ ...targetEmployer, address: event.target.value })} maxLength={1000} />
-                </div>
-              </div>
-
-              <div className="import-sheet-list">
-                {parsedFile.sheets.map((sheet) => {
-                  const included = selectedSheetSet.has(sheet.sheetName);
-                  const mismatch = Boolean(
-                    targetEmployer.legalName.trim() &&
-                    (!sheet.employerNameInSheet || normalizeEmployerName(sheet.employerNameInSheet) !== normalizeEmployerName(targetEmployer.legalName)),
-                  );
-                  const duplicate = included && versionAlreadyExists(sheet, selectedImportEmployer);
-                  return (
-                    <article className={`import-sheet-row ${included ? "" : "sheet-excluded"}`} key={sheet.sheetName}>
-                      <label className="sheet-checkbox">
-                        <input type="checkbox" checked={included} onChange={() => toggleSheet(sheet.sheetName)} />
-                        <span />
-                      </label>
-                      <div className="sheet-main">
-                        <strong>شیت «{sheet.sheetName}» · نسخه سال {sheet.versionLabel}</strong>
-                        <span>عنوان داخل فایل: {sheet.employerNameInSheet || "نام کارفرما نامشخص"}</span>
-                        <small>تاریخ اجرا: {formatEffectiveDate(sheet.effectiveFrom)} · {sheet.rows.length} ردیف گروه · ضریب مزد: {sheet.multiplier ?? "در فایل مشخص نیست"}</small>
-                        {mismatch && <em>{sheet.employerNameInSheet ? (included ? "عنوان این شیت با کارفرمای مقصد متفاوت است؛ برای ورود تأیید لازم است." : "عنوان متفاوت دارد و برای جلوگیری از انتساب اشتباه، پیش‌فرض کنار گذاشته شده است.") : "نام کارفرما در عنوان شیت قابل استخراج نیست؛ بازبینی و تأیید لازم است."}</em>}
-                        {duplicate && <em>برای این سال از قبل نسخه‌ای ثبت شده است؛ این نسخه بازنویسی نمی‌شود.</em>}
-                        {sheet.warnings.map((warning) => <small className="sheet-warning" key={warning}>{warning}</small>)}
-                      </div>
-                      <span className="sheet-status">{included ? (duplicate ? "تکراری" : "انتخاب شده") : "نادیده‌گرفته‌شده"}</span>
-                    </article>
-                  );
-                })}
-              </div>
-
-              {parsedFile.warnings.map((warning) => <p className="import-warning" key={warning}>{warning}</p>)}
-              {sheetNameMismatches.length > 0 && (
-                <label className="import-confirmation">
-                  <input type="checkbox" checked={confirmMismatch} onChange={(event) => setConfirmMismatch(event.target.checked)} />
-                  تأیید می‌کنم همه شیت‌های انتخاب‌شده، با وجود تفاوت عنوان داخلی، متعلق به کارفرمای مقصد هستند.
-                </label>
-              )}
-              {duplicateSheets.length > 0 && (
-                <p className="form-error inline-error">سال‌های تکراری را از انتخاب خارج کنید یا نسخه موجود را جداگانه بررسی کنید. داده قبلی هیچ‌گاه خودکار جایگزین نمی‌شود.</p>
-              )}
-              <div className="import-integrity-note">
-                <strong>کنترل ورود تکراری فایل</strong>
-                <small>سامانه فایل‌های تکراری را شناسایی می‌کند. نسخه‌های واردشده تا زمان بازبینی کارشناسی، برای محاسبات نهایی قابل استناد نیستند.</small>
-              </div>
-              <div className="form-actions">
-                <button className="secondary-button action-cancel" type="button" onClick={() => { setParsedFile(null); setIncludedSheets([]); setImportError(""); }}>
-                  لغو فایل
-                </button>
-                <button
-                  className="primary-button action-import"
-                  type="submit"
-                  disabled={isImporting || selectedSheets.length === 0 || targetEmployer.legalName.trim().length < 2 || (sheetNameMismatches.length > 0 && !confirmMismatch) || duplicateSheets.length > 0}
-                >
-                  {isImporting ? "در حال ثبت نسخه‌ها..." : "ثبت اطلاعات انتخاب‌شده در پایگاه داده"}
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
-          )}
         </>
       )}
     </div>
