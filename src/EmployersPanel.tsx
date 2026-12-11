@@ -731,7 +731,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                               </>
                             )}
                           </div>
-                        )}
+                        }
                       </>
                     )}
                   </section>
