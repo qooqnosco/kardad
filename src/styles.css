@@ -68,19 +68,38 @@ button { font: inherit; cursor: pointer; }
   display: flex; align-items: center; justify-content: space-between;
 }
 .breadcrumb { color: #7d8795; font-size: 14px; }
-.topbar-clock {
+.topbar-center {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  color: #41566b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: min(48vw, 420px);
+  min-width: 0;
+  pointer-events: none;
+}
+.topbar-system-title {
+  color: #294b66;
   font-size: 14px;
+  font-weight: 900;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+.topbar-clock {
+  position: static;
+  transform: none;
+  color: #66798b;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
   direction: ltr;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
-  pointer-events: none;
 }
 .breadcrumb span { color: #c3c9d1; padding: 0 8px; }
 .topbar-actions { display: flex; align-items: center; gap: 15px; }
@@ -1081,12 +1100,22 @@ button:disabled { cursor: not-allowed; opacity: .6; }
     gap: 8px;
   }
   .breadcrumb { display: none; }
-  .topbar-clock {
+  .topbar-center {
     position: static;
     grid-column: 2;
     transform: none;
-    justify-self: center;
-    font-size: 10px;
+    width: 100%;
+    max-width: none;
+    gap: 3px;
+  }
+  .topbar-system-title {
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .topbar-clock {
+    font-size: 9px;
     letter-spacing: -0.2px;
   }
   .topbar-actions { grid-column: 3; gap: 8px; }

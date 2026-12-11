@@ -1373,9 +1373,12 @@ function App() {
             <span>فهرست</span>
           </button>
           <div className="breadcrumb">کارداد <span>/</span> {selectedModule.title}</div>
-          <time className="topbar-clock" dateTime={headerNow.toISOString()} aria-label="تاریخ و ساعت تهران">
-            {formatHeaderDateTime(headerNow)}
-          </time>
+          <div className="topbar-center">
+            <div className="topbar-system-title">سامانه مدیریت امور کارشناسی</div>
+            <time className="topbar-clock" dateTime={headerNow.toISOString()} aria-label="تاریخ و ساعت تهران">
+              {formatHeaderDateTime(headerNow)}
+            </time>
+          </div>
           <div className="topbar-actions">
             <div className="topbar-user">
               <div className="user-avatar" aria-hidden="true">{user.displayName.slice(0, 1) || "ک"}</div>
@@ -1394,7 +1397,6 @@ function App() {
           {authError && <div className="form-error page-error" role="alert">{authError}</div>}
           <section className="page-heading">
             <div>
-              <div className="eyebrow">سامانه مدیریت امور کارشناسی</div>
               <h1>{selectedModule.title}</h1>
               <p>{descriptions[active]}</p>
             </div>
