@@ -33,6 +33,39 @@ describe("employer wage workbook import", () => {
     expect(parsed.sheets[0].contentSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(parsed.checksumSha256).toMatch(/^[a-f0-9]{64}$/);
   });
+  it("uses only Sheet1 when the workbook also contains the incorrect 1401 tab", async () => {
+    const workbook = XLSX.utils.book_new();
+    const incorrectLegacySheet = XLSX.utils.aoa_to_sheet([
+      ["جدول مزد طرح طبقه بندی مشاغل کارکنان شرکتهای خدماتی مشمول قانون کار طرف قرارداد اداره غله"],
+      ["قابل اجرا از 1402/01/01"],
+      ["ارقام ریال در روز", null, "ضریب ریالی جدول مزد :", 1920.27],
+      [null, "نرخ پایه (سنوات)", "مزد شغل", "گروه"],
+      [null, 70000, 1769428, 1, 0],
+      [null, 70200, 1798232.05, 2, 15],
+    ]);
+    const calculationSheet = XLSX.utils.aoa_to_sheet([
+      ["جدول مزد طرح طبقه بندی مشاغل کارکنان شرکتهای خدماتی مشمول قانون کار طرف قرارداد اداره غله"],
+      ["قابل اجرا از 1404/01/01"],
+      ["ارقام ریال در روز", null, "ضریب ریالی جدول مزد :", 3092.4],
+      [null, "نرخ پایه (سنوات)", "مزد شغل", "گروه"],
+      [null, 94000, 3463656, 1, 0, 3092.4, 3463656],
+      [null, 94200, 3510042, 2, 15, 3092.4, 3463656],
+    ]);
+    XLSX.utils.book_append_sheet(workbook, incorrectLegacySheet, "1401");
+    XLSX.utils.book_append_sheet(workbook, calculationSheet, "Sheet1");
+
+    const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const parsed = await parseEmployerWorkbook(buffer, "اداره_غله.xlsx");
+
+    expect(parsed.sheets).toHaveLength(1);
+    expect(parsed.sheets[0].sheetName).toBe("Sheet1");
+    expect(parsed.sheets[0].versionLabel).toBe("1404");
+    expect(parsed.sheets[0].effectiveFrom).toBe("2025-03-21");
+    expect(parsed.sheets[0].rows).toHaveLength(2);
+    expect(parsed.sheets[0].rows[0].jobWageRial).toBe("3463656");
+    expect(parsed.warnings.some((warning) => warning.includes("شیت «1401»"))).toBe(true);
+  });
+
   it("uses the effective date year instead of the worksheet tab name", async () => {
     const workbook = XLSX.utils.book_new();
     const sheet = XLSX.utils.aoa_to_sheet([

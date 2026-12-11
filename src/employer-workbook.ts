@@ -290,11 +290,22 @@ export async function parseEmployerWorkbook(
   const warnings: string[] = [];
   const sheets: ParsedEmployerSheet[] = [];
 
+  // In the supplied employer workbooks, the legacy tab named "1401" is
+  // misleading. The user explicitly selected "Sheet1" as the calculation source.
+  // When both tabs are present, only Sheet1 is parsed and can be imported.
+  const useOnlySheet1 = workbook.SheetNames.includes("1401") &&
+    workbook.SheetNames.includes("Sheet1");
+  const sheetNamesToParse = useOnlySheet1 ? ["Sheet1"] : workbook.SheetNames;
+  if (useOnlySheet1) {
+    warnings.push("شیت «1401» در این فایل مرجع محاسبه نیست؛ مطابق تعیین کارشناس، فقط شیت «Sheet1» پردازش و قابل ورود است.");
+  }
+
   for (const sheetName of workbook.SheetNames) {
     if (hiddenNames.has(sheetName)) {
       warnings.push(`شیت پنهان «${sheetName}» برای جلوگیری از ورود ناخواسته نادیده گرفته شد.`);
       continue;
     }
+    if (!sheetNamesToParse.includes(sheetName)) continue;
     const sheet = workbook.Sheets[sheetName];
     const parsed = parseSheet(XLSXRuntime, sheet, sheetName);
     const contentToHash = JSON.stringify({
