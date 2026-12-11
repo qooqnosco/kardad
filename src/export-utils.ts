@@ -79,3 +79,8 @@ export function paginateReportRows<Row>(
   if (currentPage.length > 0) currentPages.push(currentPage);
   return currentPages;
 }
+
+export function formatMultiplierHeader(value: string | number | null | undefined): string {
+  const multiplier = value === null || value === undefined ? "" : String(value).trim();
+  return "ضریب: " + (multiplier || "—");
+}

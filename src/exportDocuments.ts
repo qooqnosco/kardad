@@ -1,4 +1,4 @@
-import { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./export-utils";
+import { formatMultiplierHeader, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./export-utils";
 export { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName, paginateRows, paginateReportRows } from "./export-utils";
 
 export type PageOrientation = "portrait" | "landscape";
@@ -8,6 +8,7 @@ export interface ExcelTableExportPayload {
   title: string;
   companyName?: string;
   headerSubtitle?: string;
+  multiplier?: string | null;
   paperSize?: PaperSize;
   sheetName?: string;
   filenameBase?: string;
@@ -15,15 +16,6 @@ export interface ExcelTableExportPayload {
   headers: string[];
   columnWidths?: number[];
   rows: Array<Array<string | number | null | undefined>>;
-  timestampText?: string;
-}
-
-function defaultPersianDateTime(): string {
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-    hourCycle: "h23", timeZone: "Asia/Tehran",
-  }).format(new Date());
 }
 
 function downloadBlob(blob: Blob, filename: string): void {
@@ -44,7 +36,6 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   const ExcelJS = await import("exceljs");
   const companyName = String(payload.companyName || "سامانه کارداد").trim();
   const title = String(payload.title || "گزارش").trim();
-  const timestamp = payload.timestampText || defaultPersianDateTime();
   const orientation = payload.orientation || "portrait";
   const paperSize = payload.paperSize || "A4";
   const workbook = new ExcelJS.Workbook();
@@ -100,11 +91,7 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
     };
   });
 
-  const metaRow = worksheet.addRow([
-    [payload.headerSubtitle, "زمان استخراج: " + timestamp, "تعداد رکوردها: " + new Intl.NumberFormat("fa-IR").format(payload.rows.length)]
-      .filter(Boolean)
-      .join(" · "),
-  ]);
+  const metaRow = worksheet.addRow([formatMultiplierHeader(payload.multiplier)]);
   if (columnCount > 1) worksheet.mergeCells(2, 1, 2, columnCount);
   metaRow.height = 25;
   metaRow.eachCell({ includeEmpty: true }, (cell) => {

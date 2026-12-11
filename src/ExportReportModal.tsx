@@ -23,6 +23,7 @@ interface ExportReportButtonProps<Row> {
   filenameBase?: string;
   companyName?: string;
   headerSubtitle?: string;
+  multiplier?: string | null;
   defaultOrientation?: PageOrientation;
   defaultPaperSize?: PaperSize;
   buttonLabel?: string;
@@ -60,6 +61,7 @@ function ExportReportModal<Row>({
   filenameBase,
   companyName = "سامانه کارداد",
   headerSubtitle,
+  multiplier = null,
   defaultOrientation = "portrait",
   defaultPaperSize = "A4",
 }: ExportReportModalProps<Row>) {
@@ -94,13 +96,6 @@ function ExportReportModal<Row>({
     () => paginateReportRows(rows, visibleColumns, orientation, paperSize),
     [rows, visibleColumns, orientation, paperSize],
   );
-  const timestamp = useMemo(
-    () => new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", {
-      year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran",
-    }).format(new Date()),
-    [isOpen],
-  );
   const pageWidth = paperSize === "A5"
     ? (orientation === "portrait" ? 559 : 794)
     : (orientation === "portrait" ? 794 : 1123);
@@ -123,6 +118,7 @@ function ExportReportModal<Row>({
         title,
         companyName,
         headerSubtitle,
+        multiplier,
         paperSize,
         filenameBase: filenameBase || title,
         sheetName: title,
@@ -172,8 +168,7 @@ function ExportReportModal<Row>({
         <h1>{title}</h1>
         {headerSubtitle && <p className="report-page-subtitle">{headerSubtitle}</p>}
         <div className="report-page-meta">
-          <span>زمان تهیه: {timestamp}</span>
-          <span>تعداد رکوردها: {new Intl.NumberFormat("fa-IR").format(rows.length)}</span>
+          <span>ضریب: {multiplier?.trim() || "—"}</span>
         </div>
       </header>
 

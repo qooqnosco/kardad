@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paginateRows, paginateReportRows, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "../src/export-utils";
+import { formatMultiplierHeader, paginateRows, paginateReportRows, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "../src/export-utils";
 
 describe("export document helpers", () => {
   it("escapes formula-like spreadsheet text but preserves numeric values", () => {
@@ -7,6 +7,12 @@ describe("export document helpers", () => {
     expect(sanitizeExcelCell("+SUM(A1:A2)")).toBe("'+SUM(A1:A2)");
     expect(sanitizeExcelCell(1200)).toBe(1200);
     expect(sanitizeExcelCell(null)).toBeNull();
+  });
+  it("puts only the multiplier in the export header row", () => {
+    expect(formatMultiplierHeader("1.25")).toBe("ضریب: 1.25");
+    expect(formatMultiplierHeader(1.5)).toBe("ضریب: 1.5");
+    expect(formatMultiplierHeader(null)).toBe("ضریب: —");
+    expect(formatMultiplierHeader("   ")).toBe("ضریب: —");
   });
   it("normalizes invalid worksheet and file names", () => {
     expect(sanitizeSheetName("گزارش/سال:۱۴۰۵")).toBe("گزارش سال ۱۴۰۵");
