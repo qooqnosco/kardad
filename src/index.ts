@@ -188,8 +188,8 @@ export const employerImportSchema = z.object({
 });
 
 export const employerManualWageVersionSchema = z.object({
-  versionLabel: z.string().regex(/^\\d{4}$/),
-  effectiveFromJalali: z.string().regex(/^\\d{4}\\/\\d{2}\\/\\d{2}$/),
+  versionLabel: z.string().regex(/^\d{4}$/),
+  effectiveFromJalali: z.string().regex(/^\d{4}\/\d{2}\/\d{2}$/),
   multiplier: employerWageDecimalSchema.nullable(),
   baseSalaryRial: employerWageDecimalSchema.nullable(),
   rows: z.array(employerWageRowSchema).min(1).max(500),
