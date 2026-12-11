@@ -47,6 +47,8 @@ export function normalizeEmployerName(value: string): string {
     .replace(/[يى]/g, "ی")
     .replace(/ك/g, "ک")
     .replace(/[أإآٱ]/g, "ا")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ی")
     .replace(/[\u0640\u200b\u200d\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
     .replace(/\u200c/g, " ")
     .replace(/\s+/g, " ")

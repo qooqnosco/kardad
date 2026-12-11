@@ -1,10 +1,7 @@
 import { Hono } from "hono";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { z } from "zod";
-import {
-  normalizeEmployerName,
-  normalizeEmployerNameForDuplicateDetection,
-} from "./employer-workbook";
+import { normalizeEmployerNameForDuplicateDetection } from "./employer-workbook";
 import {
   checkLoginLimit,
   clearLoginFailures,
