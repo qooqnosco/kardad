@@ -1994,9 +1994,12 @@ app.delete("/api/employers/:employerId", async (c) => {
         INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
         WHERE catalog.employer_id = ?) AS calculation_runs,
        (SELECT COUNT(*) FROM case_employment_reviews review
-        INNER JOIN handbook_versions hv ON hv.id = review.handbook_version_id
-        INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
-        WHERE catalog.employer_id = ?) AS employment_reviews,
+        LEFT JOIN handbook_versions review_version ON review_version.id = review.handbook_version_id
+        LEFT JOIN handbook_jobs review_job ON review_job.id = review.employer_handbook_job_id
+        LEFT JOIN handbook_versions job_version ON job_version.id = review_job.handbook_version_id
+        INNER JOIN employer_job_catalogs catalog ON catalog.employer_id = ?
+        WHERE review_version.catalog_id = catalog.id OR job_version.catalog_id = catalog.id
+       ) AS employment_reviews,
        (SELECT COUNT(*) FROM handbook_versions hv
         INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
         WHERE catalog.employer_id = ? AND hv.source_document_id IS NOT NULL) AS source_documents`,
