@@ -112,6 +112,8 @@ const employerProfileSchema = z.object({
   nationalId: z.string().trim().max(32).optional(),
   registrationNumber: z.string().trim().max(80).optional(),
   employerType: z.string().trim().max(100).optional(),
+  province: z.string().trim().max(100).optional(),
+  city: z.string().trim().max(100).optional(),
   address: z.string().trim().max(1000).optional(),
   status: z.enum(["ACTIVE", "INACTIVE", "UNDER_REVIEW"]).optional(),
 }).strict();
@@ -1443,11 +1445,12 @@ app.get("/api/employers", async (c) => {
 
   const [employerResult, versionResult] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT id, legal_name, national_id, registration_number, employer_type, address, status
+      `SELECT id, legal_name, national_id, registration_number, employer_type, province, city, address, status
        FROM employers ORDER BY legal_name COLLATE NOCASE ASC`,
     ).all<{
       id: string; legal_name: string; national_id: string | null;
       registration_number: string | null; employer_type: string | null;
+      province: string | null; city: string | null;
       address: string | null; status: string;
     }>(),
     c.env.DB.prepare(
@@ -1897,11 +1900,12 @@ app.post("/api/employers", async (c) => {
     await c.env.DB.batch([
       c.env.DB.prepare(
         `INSERT INTO employers
-         (id, legal_name, national_id, registration_number, employer_type, address, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, legal_name, national_id, registration_number, employer_type, province, city, address, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         employerId, input.legalName, input.nationalId || null, input.registrationNumber || null,
-        input.employerType || null, input.address || null, input.status ?? "ACTIVE", now, now,
+        input.employerType || null, input.province || null, input.city || null,
+        input.address || null, input.status ?? "ACTIVE", now, now,
       ),
       c.env.DB.prepare(
         "INSERT INTO employer_job_catalogs (id, employer_id, created_at, created_by) VALUES (?, ?, ?, ?)",
@@ -1952,10 +1956,11 @@ app.patch("/api/employers/:employerId", async (c) => {
     await c.env.DB.batch([
       c.env.DB.prepare(
         `UPDATE employers SET legal_name = ?, national_id = ?, registration_number = ?,
-          employer_type = ?, address = ?, status = ?, updated_at = ? WHERE id = ?`,
+          employer_type = ?, province = ?, city = ?, address = ?, status = ?, updated_at = ? WHERE id = ?`,
       ).bind(
         input.legalName, input.nationalId || null, input.registrationNumber || null,
-        input.employerType || null, input.address || null, input.status ?? "ACTIVE", now, employerId,
+        input.employerType || null, input.province || null, input.city || null,
+        input.address || null, input.status ?? "ACTIVE", now, employerId,
       ),
       c.env.DB.prepare(
         "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'EMPLOYER_UPDATED', 'EMPLOYER', ?, ?, ?, ?)",
@@ -2211,11 +2216,12 @@ app.post("/api/employers/import", async (c) => {
   if (createEmployer) {
     statements.push(c.env.DB.prepare(
       `INSERT INTO employers
-       (id, legal_name, national_id, registration_number, employer_type, address, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`,
+       (id, legal_name, national_id, registration_number, employer_type, province, city, address, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`,
     ).bind(
       employerId, input.employer.legalName, input.employer.nationalId || null,
       input.employer.registrationNumber || null, input.employer.employerType || null,
+      input.employer.province || null, input.employer.city || null,
       input.employer.address || null, now, now,
     ));
   }
@@ -2230,6 +2236,8 @@ app.post("/api/employers/import", async (c) => {
        SET national_id = COALESCE(national_id, ?),
            registration_number = COALESCE(registration_number, ?),
            employer_type = COALESCE(employer_type, ?),
+           province = COALESCE(province, ?),
+           city = COALESCE(city, ?),
            address = COALESCE(address, ?),
            updated_at = ?
        WHERE id = ?`,
@@ -2237,6 +2245,8 @@ app.post("/api/employers/import", async (c) => {
       input.employer.nationalId || null,
       input.employer.registrationNumber || null,
       input.employer.employerType || null,
+      input.employer.province || null,
+      input.employer.city || null,
       input.employer.address || null,
       now,
       employerId,
