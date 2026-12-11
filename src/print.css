@@ -1,0 +1,40 @@
+@media screen {
+  #app-print-portal {
+    position: fixed !important; left: -200vw !important; top: 0 !important;
+    width: 1px !important; height: 1px !important; overflow: hidden !important;
+    visibility: hidden !important; pointer-events: none !important;
+  }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  html, body {
+    margin: 0 !important; padding: 0 !important; min-width: 0 !important;
+    background: #ffffff !important; color: #0f172a !important; direction: rtl !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  body.print-portal-active #root { display: none !important; }
+  body.print-portal-active #app-print-portal {
+    position: static !important; display: block !important; visibility: visible !important;
+    width: auto !important; height: auto !important; overflow: visible !important;
+    pointer-events: auto !important; background: #ffffff !important;
+  }
+  body.print-portal-active #app-print-portal .report-print-page {
+    width: 210mm !important; height: 297mm !important; min-height: 297mm !important;
+    max-height: 297mm !important; margin: 0 !important; padding: 12mm !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    break-after: page; page-break-after: always; overflow: hidden !important;
+  }
+  body.print-portal-active #app-print-portal .report-print-page:last-child {
+    break-after: auto; page-break-after: auto;
+  }
+  body.print-portal-active #app-print-portal .report-page-table tr {
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  body.print-portal-active #app-print-portal .report-page-header,
+  body.print-portal-active #app-print-portal .report-page-table,
+  body.print-portal-active #app-print-portal .report-page-footer {
+    color: #0f172a !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  .no-print, .export-modal-backdrop { display: none !important; }
+}
