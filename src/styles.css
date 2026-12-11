@@ -1277,3 +1277,39 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
   .nav-toggle-all { transition: none !important; }
 }
+
+
+/* کنترل حذف کارفرما در فهرست */
+.employer-delete-button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  margin-right: auto;
+  padding: 6px 12px;
+  border: 1px solid #efcbd0;
+  border-radius: 8px;
+  background: #fff7f7;
+  color: #a33d4a;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.employer-delete-button:hover:not(:disabled) {
+  background: #fce9eb;
+  border-color: #e5aeb6;
+}
+.employer-delete-button:focus-visible {
+  outline: 2px solid #cc7b86;
+  outline-offset: 2px;
+}
+.employer-delete-button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+@media (max-width: 720px) {
+  .employer-delete-button {
+    margin-right: 44px;
+    margin-top: 3px;
+  }
+}

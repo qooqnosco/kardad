@@ -144,6 +144,9 @@ async function readError(response: Response): Promise<string> {
     EMPLOYER_VERSION_NOT_FOUND: "نسخه اطلاعات مزد برای این کارفرما پیدا نشد.",
     EMPLOYER_ALREADY_EXISTS: "کارفرمایی با این نام قبلاً ثبت شده است.",
     EMPLOYER_UPDATE_FAILED: "ذخیره تغییرات کارفرما انجام نشد؛ دوباره تلاش کنید.",
+    EMPLOYER_IN_USE: "این کارفرما در پرونده‌ها، سوابق اشتغال، اسناد یا محاسبات استفاده شده است؛ ابتدا ارجاعات آن را تعیین تکلیف کنید.",
+    EMPLOYER_DELETE_FAILED: "حذف کارفرما انجام نشد؛ اطلاعات وابسته یا محدودیت پایگاه داده مانع حذف شد.",
+    EMPLOYER_MATCH_AMBIGUOUS: "چند کارفرمای مشابه پیدا شد؛ ابتدا موارد تکراری را از فهرست تعیین تکلیف کنید.",
     EMPLOYER_NAME_MISMATCH: "عنوان کارفرما در شیت‌ها با نام کارفرمای مقصد متفاوت است؛ تأیید مغایرت لازم است.",
     VERSION_ALREADY_EXISTS: "برای یکی از سال‌های انتخاب‌شده نسخه دیگری ثبت شده است؛ نسخه موجود بازنویسی نشد.",
     INVALID_IMPORT: "ساختار فایل یا داده‌های ارسالی معتبر نیست.",
@@ -182,6 +185,9 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   const [isSavingEmployer, setIsSavingEmployer] = useState(false);
   const [employerFeedback, setEmployerFeedback] = useState("");
   const [employerError, setEmployerError] = useState("");
+  const [employerListError, setEmployerListError] = useState("");
+  const [employerListFeedback, setEmployerListFeedback] = useState("");
+  const [deletingEmployerId, setDeletingEmployerId] = useState<string | null>(null);
   const [versionDetails, setVersionDetails] = useState<Record<string, EmployerVersionDetail>>({});
   const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
   const [loadingVersionId, setLoadingVersionId] = useState<string | null>(null);
@@ -224,6 +230,33 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       setEmployers([]);
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handleDeleteEmployer(employer: EmployerRecord) {
+    const detail = employer.versions.length
+      ? `\n\nهمچنین ${employer.versions.length} نسخه مزد و ردیف‌های وابسته به آن حذف خواهند شد.`
+      : "";
+    const confirmed = window.confirm(
+      `آیا از حذف کارفرمای «${employer.legal_name}» مطمئن هستید؟ این عملیات قابل بازگشت نیست.${detail}`,
+    );
+    if (!confirmed) return;
+
+    setDeletingEmployerId(employer.id);
+    setEmployerListError("");
+    setEmployerListFeedback("");
+    try {
+      const response = await fetch(`/api/employers/${employer.id}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      setEmployerListFeedback(`کارفرمای «${employer.legal_name}» حذف شد.`);
+      await refreshEmployers();
+    } catch (error) {
+      setEmployerListError(error instanceof Error ? error.message : "حذف کارفرما ناموفق بود.");
+    } finally {
+      setDeletingEmployerId(null);
     }
   }
 
@@ -545,6 +578,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             </div>
           </div>
           {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
+          {employerListError && <div className="form-error inline-error" role="alert">{employerListError}</div>}
+          {employerListFeedback && <div className="form-success" role="status">{employerListFeedback}</div>}
           {isLoading ? (
             <div className="inline-loading">در حال دریافت کارفرمایان...</div>
           ) : employers.length === 0 ? (
@@ -579,6 +614,17 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                     </div>
                     <span className="employer-row-chevron" aria-hidden="true">←</span>
                   </button>
+                  {isAdmin && (
+                    <button
+                      className="employer-delete-button"
+                      type="button"
+                      disabled={deletingEmployerId === employer.id}
+                      onClick={() => void handleDeleteEmployer(employer)}
+                      aria-label={`حذف کارفرما: ${employer.legal_name}`}
+                    >
+                      {deletingEmployerId === employer.id ? "در حال حذف..." : "حذف"}
+                    </button>
+                  )}
                 </div>
               </div>
               ))}

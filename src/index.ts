@@ -1971,6 +1971,101 @@ app.patch("/api/employers/:employerId", async (c) => {
   return c.json({ employerId, updatedAt: now });
 });
 
+app.delete("/api/employers/:employerId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const employerId = c.req.param("employerId");
+  const employer = await c.env.DB.prepare(
+    "SELECT id, legal_name FROM employers WHERE id = ? LIMIT 1",
+  ).bind(employerId).first<{ id: string; legal_name: string }>();
+  if (!employer) return c.json({ error: "EMPLOYER_NOT_FOUND" }, 404);
+
+  const references = await c.env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM expert_cases WHERE employer_id = ?) AS cases,
+       (SELECT COUNT(*) FROM case_parties WHERE employer_id = ?) AS case_parties,
+       (SELECT COUNT(*) FROM employment_periods WHERE employer_id = ?) AS employment_periods,
+       (SELECT COUNT(*) FROM documents WHERE employer_id = ?) AS documents,
+       (SELECT COUNT(*) FROM calculation_runs cr
+        INNER JOIN handbook_versions hv ON hv.id = cr.handbook_version_id
+        INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+        WHERE catalog.employer_id = ?) AS calculation_runs,
+       (SELECT COUNT(*) FROM case_employment_reviews review
+        INNER JOIN handbook_versions hv ON hv.id = review.handbook_version_id
+        INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+        WHERE catalog.employer_id = ?) AS employment_reviews,
+       (SELECT COUNT(*) FROM handbook_versions hv
+        INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+        WHERE catalog.employer_id = ? AND hv.source_document_id IS NOT NULL) AS source_documents`,
+  ).bind(employerId, employerId, employerId, employerId, employerId, employerId, employerId)
+    .first<{
+      cases: number;
+      case_parties: number;
+      employment_periods: number;
+      documents: number;
+      calculation_runs: number;
+      employment_reviews: number;
+      source_documents: number;
+    }>();
+
+  const blockers = {
+    cases: references?.cases ?? 0,
+    caseParties: references?.case_parties ?? 0,
+    employmentPeriods: references?.employment_periods ?? 0,
+    documents: references?.documents ?? 0,
+    calculationRuns: references?.calculation_runs ?? 0,
+    employmentReviews: references?.employment_reviews ?? 0,
+    sourceDocuments: references?.source_documents ?? 0,
+  };
+  if (Object.values(blockers).some((count) => count > 0)) {
+    return c.json({ error: "EMPLOYER_IN_USE", references: blockers }, 409);
+  }
+
+  const now = new Date().toISOString();
+  const statements = [
+    c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'EMPLOYER_DELETED', 'EMPLOYER', ?, ?, ?, ?)",
+    ).bind(
+      crypto.randomUUID(), user.id, employerId,
+      JSON.stringify({ legalName: employer.legal_name, deletedAt: now }),
+      c.get("requestId"), now,
+    ),
+    c.env.DB.prepare(
+      `DELETE FROM employer_wage_tables
+       WHERE handbook_version_id IN (
+         SELECT hv.id FROM handbook_versions hv
+         INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+         WHERE catalog.employer_id = ?
+       )`,
+    ).bind(employerId),
+    c.env.DB.prepare(
+      `DELETE FROM handbook_jobs
+       WHERE handbook_version_id IN (
+         SELECT hv.id FROM handbook_versions hv
+         INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+         WHERE catalog.employer_id = ?
+       )`,
+    ).bind(employerId),
+    c.env.DB.prepare(
+      `DELETE FROM handbook_versions
+       WHERE catalog_id IN (SELECT id FROM employer_job_catalogs WHERE employer_id = ?)`,
+    ).bind(employerId),
+    c.env.DB.prepare("DELETE FROM employer_job_catalogs WHERE employer_id = ?").bind(employerId),
+    c.env.DB.prepare("DELETE FROM employer_handbook_imports WHERE employer_id = ?").bind(employerId),
+    c.env.DB.prepare("DELETE FROM employers WHERE id = ?").bind(employerId),
+  ];
+
+  try {
+    await c.env.DB.batch(statements);
+  } catch {
+    return c.json({ error: "EMPLOYER_DELETE_FAILED" }, 409);
+  }
+  return c.json({ employerId, deleted: true });
+});
+
 app.post("/api/employers/import", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
