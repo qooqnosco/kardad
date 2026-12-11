@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paginateRows, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "../src/exportDocuments";
+import { paginateRows, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "../src/export-utils";
 
 describe("export document helpers", () => {
   it("escapes formula-like spreadsheet text but preserves numeric values", () => {
