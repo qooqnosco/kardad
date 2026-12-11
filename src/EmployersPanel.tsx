@@ -650,7 +650,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       {view === "detail" && (
         <section className="content-card employer-detail-page">
           <div className="employer-page-toolbar">
-            <button className="secondary-button action-back" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
+            <button className="secondary-button action-back" type="button" onClick={onBack}>بازگشت به فهرست کارفرمایان</button>
             <div>
               <h2>{pageEmployer?.legal_name ?? "پرونده کارفرما"}</h2>
               <p>مشخصات کارفرما، نسخه‌های طرح و جداول گروه و مزد</p>
@@ -803,7 +803,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
           <section className="content-card employer-create-page">
             <div className="card-heading employer-create-heading">
               <div>
-                <button className="secondary-button employer-back-button action-back" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
+                <button className="secondary-button employer-back-button action-back" type="button" onClick={onBack}>بازگشت به فهرست کارفرمایان</button>
                 <h2>کارفرما جدید</h2>
                 <p>مشخصات پایه را دستی ثبت کنید یا دفترچه و جدول مزد را از فایل Excel وارد کنید.</p>
               </div>

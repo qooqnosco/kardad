@@ -1408,7 +1408,7 @@ function App() {
             <section className="content-card">
               {selectedCase ? (
                 <div className="case-detail">
-                  <button className="text-button detail-back action-back" type="button" onClick={() => setSelectedCase(null)}>← بازگشت به فهرست پرونده‌ها</button>
+                  <button className="text-button detail-back action-back" type="button" onClick={() => setSelectedCase(null)}>بازگشت به فهرست پرونده‌ها</button>
                   <div className="detail-title-row">
                     <div>
                       <span className="eyebrow">جزئیات پرونده</span>
