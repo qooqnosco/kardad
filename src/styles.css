@@ -680,3 +680,35 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .employer-version-detail { padding: 10px 8px; }
   .employer-wage-heading { flex-direction: column; }
 }
+
+
+/* Employer workspace navigation and dedicated pages */
+.nav-item.nav-sub-item {
+  margin-right: 16px;
+  width: calc(100% - 16px);
+  min-height: 34px;
+  padding-right: 12px;
+  font-size: 10px;
+}
+.nav-item.nav-sub-item .nav-icon { font-size: 13px; }
+.employer-page-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.employer-page-toolbar > div { display: flex; flex-direction: column; gap: 6px; }
+.employer-page-toolbar h2 { margin: 0; color: #3c5062; font-size: 15px; }
+.employer-page-toolbar p { margin: 0; color: #8794a1; font-size: 9px; }
+.employer-create-heading { align-items: center; }
+.employer-create-heading > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.employer-create-heading p { margin: 0; color: #8794a1; font-size: 9px; }
+.employer-back-button { min-height: 31px; padding: 6px 10px; font-size: 9px; }
+.employer-detail-page > .employer-detail-panel { margin-top: 6px; }
+@media (max-width: 720px) {
+  .employer-page-toolbar { flex-direction: column; align-items: stretch; }
+  .employer-create-heading { align-items: stretch; flex-direction: column; }
+  .employer-create-heading > div { align-items: stretch; }
+  .employer-create-heading > button { width: 100%; }
+}

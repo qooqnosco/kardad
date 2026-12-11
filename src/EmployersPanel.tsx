@@ -155,16 +155,23 @@ function versionAlreadyExists(
   ));
 }
 
-export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
+type EmployersPanelProps = {
+  isAdmin: boolean;
+  view: "list" | "detail" | "create";
+  selectedEmployerId: string | null;
+  onOpenEmployer: (employerId: string) => void;
+  onBack: () => void;
+};
+
+export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmployer, onBack }: EmployersPanelProps) {
   const [employers, setEmployers] = useState<EmployerRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showImporter, setShowImporter] = useState(false);
   const [createForm, setCreateForm] = useState<EmployerForm>(emptyEmployerForm);
   const [isSavingEmployer, setIsSavingEmployer] = useState(false);
   const [employerFeedback, setEmployerFeedback] = useState("");
   const [employerError, setEmployerError] = useState("");
-  const [expandedEmployerId, setExpandedEmployerId] = useState<string | null>(null);
   const [versionDetails, setVersionDetails] = useState<Record<string, EmployerVersionDetail>>({});
   const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
   const [loadingVersionId, setLoadingVersionId] = useState<string | null>(null);
@@ -207,9 +214,13 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
     void refreshEmployers();
   }, []);
 
-  const selectedEmployer = useMemo(
+  const selectedImportEmployer = useMemo(
     () => employers.find((employer) => employer.id === targetEmployerId),
     [employers, targetEmployerId],
+  );
+  const pageEmployer = useMemo(
+    () => employers.find((employer) => employer.id === selectedEmployerId),
+    [employers, selectedEmployerId],
   );
   const selectedSheetSet = useMemo(
     () => new Set(includedSheets),
@@ -228,7 +239,7 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
     );
   }, [selectedSheets, targetEmployer.legalName]);
   const duplicateSheets = useMemo(
-    () => selectedSheets.filter((sheet) => versionAlreadyExists(sheet, selectedEmployer)),
+    () => selectedSheets.filter((sheet) => versionAlreadyExists(sheet, selectedImportEmployer)),
     [selectedSheets, selectedEmployer],
   );
 
@@ -318,10 +329,11 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
         }),
       });
       if (!response.ok) throw new Error(await readError(response));
+      const body = await response.json() as { employerId: string };
       setCreateForm(emptyEmployerForm);
-      setShowCreate(false);
       setEmployerFeedback("اطلاعات کارفرما با موفقیت ثبت شد.");
       await refreshEmployers();
+      onOpenEmployer(body.employerId);
     } catch (error) {
       setEmployerError(error instanceof Error ? error.message : "ثبت کارفرما ناموفق بود.");
     } finally {
@@ -354,21 +366,20 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
-  function showEmployerDetails(employer: EmployerRecord) {
-    const opening = expandedEmployerId !== employer.id;
+
+  useEffect(() => {
+    if (view !== "detail" || !selectedEmployerId || isLoading) return;
+    const currentEmployer = employers.find((item) => item.id === selectedEmployerId);
+    if (!currentEmployer) return;
     setEditingEmployerId(null);
-    setEditError("");
-    setEditFeedback("");
-    setExpandedEmployerId(opening ? employer.id : null);
-    setExpandedVersionId(null);
+    setExpandedVersionId(currentEmployer.versions[0]?.id ?? null);
     setVersionDetailError("");
-    if (opening && employer.versions.length > 0) {
-      void loadVersionDetails(employer.id, employer.versions[0].id);
+    if (currentEmployer.versions[0]) {
+      void loadVersionDetails(currentEmployer.id, currentEmployer.versions[0].id);
     }
-  }
+  }, [view, selectedEmployerId, employers, isLoading]);
 
   function startEditingEmployer(employer: EmployerRecord) {
-    setExpandedEmployerId(employer.id);
     setEditingEmployerId(employer.id);
     setEditForm({
       legalName: employer.legal_name,
@@ -462,6 +473,7 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
       setIncludedSheets([]);
       setTargetEmployerId(body.employerId);
       await refreshEmployers();
+      onOpenEmployer(body.employerId);
     } catch (error) {
       setImportError(error instanceof Error ? error.message : "ورود فایل ناموفق بود.");
     } finally {
@@ -480,73 +492,29 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <div className="employers-layout">
-      <section className="content-card">
-        <div className="card-heading">
-          <div>
-            <h2>فهرست کارفرمایان</h2>
-            <p>هر کارفرما یک پرونده پایه دارد و نسخه‌های سالانه اطلاعات مزد به همان کارفرما متصل می‌شوند.</p>
+      {view === "list" && (
+        <section className="content-card">
+          <div className="card-heading">
+            <div>
+              <h2>فهرست کارفرمایان</h2>
+              <p>برای مشاهده پرونده، گروه‌های شغلی و جدول مزد، نام کارفرما را انتخاب کنید.</p>
+            </div>
           </div>
-          {isAdmin && (
-            <button className="primary-button" type="button" onClick={() => setShowCreate((value) => !value)}>
-              {showCreate ? "بستن فرم" : "＋ ثبت کارفرما"}
-            </button>
-          )}
-        </div>
-
-        {employerFeedback && <div className="form-success" role="status">{employerFeedback}</div>}
-        {employerError && <div className="form-error inline-error" role="alert">{employerError}</div>}
-
-        {showCreate && isAdmin && (
-          <form className="employer-form" onSubmit={handleCreateEmployer}>
-            <div className="form-section-title">مشخصات پایه کارفرما</div>
-            <div className="employer-form-grid">
-              <div className="field">
-                <label htmlFor="employer-legal-name">نام کارفرما / شرکت *</label>
-                <input id="employer-legal-name" value={createForm.legalName} onChange={(event) => setCreateForm({ ...createForm, legalName: event.target.value })} minLength={2} maxLength={200} required />
-              </div>
-              <div className="field">
-                <label htmlFor="employer-national-id">شناسه ملی</label>
-                <input id="employer-national-id" value={createForm.nationalId} onChange={(event) => setCreateForm({ ...createForm, nationalId: event.target.value })} maxLength={32} />
-              </div>
-              <div className="field">
-                <label htmlFor="employer-registration-number">شماره ثبت</label>
-                <input id="employer-registration-number" value={createForm.registrationNumber} onChange={(event) => setCreateForm({ ...createForm, registrationNumber: event.target.value })} maxLength={80} />
-              </div>
-              <div className="field">
-                <label htmlFor="employer-type">نوع کارفرما</label>
-                <input id="employer-type" value={createForm.employerType} onChange={(event) => setCreateForm({ ...createForm, employerType: event.target.value })} maxLength={100} placeholder="برای نمونه: دستگاه اجرایی، شرکت خصوصی..." />
-              </div>
-              <div className="field employer-address-field">
-                <label htmlFor="employer-address">نشانی</label>
-                <textarea id="employer-address" value={createForm.address} onChange={(event) => setCreateForm({ ...createForm, address: event.target.value })} maxLength={1000} rows={2} />
-              </div>
-            </div>
-            <p className="privacy-note">در نمونه Excel فقط نام کارفرما از عنوان جدول قابل استخراج است؛ شناسه ملی، شماره ثبت، نوع و نشانی در صورت نیاز دستی تکمیل می‌شوند.</p>
-            <div className="form-actions">
-              <button className="secondary-button" type="button" onClick={() => { setShowCreate(false); setCreateForm(emptyEmployerForm); }}>انصراف</button>
-              <button className="primary-button" type="submit" disabled={isSavingEmployer || createForm.legalName.trim().length < 2}>
-                {isSavingEmployer ? "در حال ثبت..." : "ثبت مشخصات"}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
-        {isLoading ? (
-          <div className="inline-loading">در حال دریافت کارفرمایان...</div>
-        ) : employers.length === 0 ? (
-          <div className="question-empty">هنوز کارفرمایی ثبت نشده است.</div>
-        ) : (
-          <div className="employer-list">
-            {employers.map((employer) => (
+          {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
+          {isLoading ? (
+            <div className="inline-loading">در حال دریافت کارفرمایان...</div>
+          ) : employers.length === 0 ? (
+            <div className="question-empty">هنوز کارفرمایی ثبت نشده است. از زیرمنوی «کارفرما جدید» برای ثبت دستی یا ورود فایل اکسل استفاده کنید.</div>
+          ) : (
+            <div className="employer-list">
+              {employers.map((employer) => (
               <div className="employer-list-item" key={employer.id}>
-                <div className={`employer-row ${expandedEmployerId === employer.id ? "employer-row-expanded" : ""}`}>
+                <div className="employer-row">
                   <button
                     className="employer-row-open"
                     type="button"
-                    aria-expanded={expandedEmployerId === employer.id}
                     aria-label={`نمایش پرونده کارفرما: ${employer.legal_name}`}
-                    onClick={() => showEmployerDetails(employer)}
+                    onClick={() => onOpenEmployer(employer.id)}
                   >
                     <div className="employer-avatar" aria-hidden="true">ک</div>
                     <div className="employer-info">
@@ -565,61 +533,75 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                         </span>
                       ))}
                     </div>
-                    <span className="employer-row-chevron" aria-hidden="true">{expandedEmployerId === employer.id ? "⌃" : "⌄"}</span>
+                    <span className="employer-row-chevron" aria-hidden="true">←</span>
                   </button>
-                  <div className="employer-row-actions">
-                    {isAdmin && (
-                      <button className="employer-edit-button" type="button" onClick={() => startEditingEmployer(employer)}>
-                        ویرایش
-                      </button>
-                    )}
-                  </div>
                 </div>
+              </div>
+              ))}
+            </div>
+          )}
+          {!isAdmin && (
+            <p className="permission-note">مشاهده اطلاعات کارفرمایان برای شما فعال است؛ ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
+          )}
+        </section>
+      )}
 
-                {expandedEmployerId === employer.id && (
-                  <section className="employer-detail-panel" aria-label={`جزئیات ${employer.legal_name}`}>
+      {view === "detail" && (
+        <section className="content-card employer-detail-page">
+          <div className="employer-page-toolbar">
+            <button className="secondary-button" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
+            <div>
+              <h2>{pageEmployer?.legal_name ?? "پرونده کارفرما"}</h2>
+              <p>مشخصات کارفرما، نسخه‌های طرح و جداول گروه و مزد</p>
+            </div>
+          </div>
+          {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
+          {isLoading ? (
+            <div className="inline-loading">در حال دریافت پرونده کارفرما...</div>
+          ) : pageEmployer ? (
+<section className="employer-detail-panel" aria-label={`جزئیات ${pageEmployer.legal_name}`}>
                     {editFeedback && editingEmployerId === null && <div className="form-success" role="status">{editFeedback}</div>}
                     <div className="employer-detail-heading">
                       <div>
                         <strong>مشخصات کارفرما</strong>
-                        <small>شناسه رکورد: {employer.id}</small>
+                        <small>شناسه رکورد: {pageEmployer.id}</small>
                       </div>
-                      {isAdmin && editingEmployerId !== employer.id && (
-                        <button className="employer-edit-button" type="button" onClick={() => startEditingEmployer(employer)}>ویرایش مشخصات</button>
+                      {isAdmin && editingEmployerId !== pageEmployer.id && (
+                        <button className="employer-edit-button" type="button" onClick={() => startEditingEmployer(pageEmployer)}>ویرایش مشخصات</button>
                       )}
                     </div>
 
-                    {editingEmployerId === employer.id ? (
-                      <form className="employer-edit-form" onSubmit={(event) => void handleUpdateEmployer(event, employer.id)}>
+                    {editingEmployerId === pageEmployer.id ? (
+                      <form className="employer-edit-form" onSubmit={(event) => void handleUpdateEmployer(event, pageEmployer.id)}>
                         {editError && <div className="form-error inline-error" role="alert">{editError}</div>}
                         <div className="employer-form-grid">
                           <div className="field">
-                            <label htmlFor={`edit-employer-name-${employer.id}`}>نام کارفرما / شرکت *</label>
-                            <input id={`edit-employer-name-${employer.id}`} value={editForm.legalName} onChange={(event) => setEditForm({ ...editForm, legalName: event.target.value })} minLength={2} maxLength={200} required />
+                            <label htmlFor={`edit-employer-name-${pageEmployer.id}`}>نام کارفرما / شرکت *</label>
+                            <input id={`edit-employer-name-${pageEmployer.id}`} value={editForm.legalName} onChange={(event) => setEditForm({ ...editForm, legalName: event.target.value })} minLength={2} maxLength={200} required />
                           </div>
                           <div className="field">
-                            <label htmlFor={`edit-employer-national-${employer.id}`}>شناسه ملی</label>
-                            <input id={`edit-employer-national-${employer.id}`} value={editForm.nationalId} onChange={(event) => setEditForm({ ...editForm, nationalId: event.target.value })} maxLength={32} />
+                            <label htmlFor={`edit-employer-national-${pageEmployer.id}`}>شناسه ملی</label>
+                            <input id={`edit-employer-national-${pageEmployer.id}`} value={editForm.nationalId} onChange={(event) => setEditForm({ ...editForm, nationalId: event.target.value })} maxLength={32} />
                           </div>
                           <div className="field">
-                            <label htmlFor={`edit-employer-registration-${employer.id}`}>شماره ثبت</label>
-                            <input id={`edit-employer-registration-${employer.id}`} value={editForm.registrationNumber} onChange={(event) => setEditForm({ ...editForm, registrationNumber: event.target.value })} maxLength={80} />
+                            <label htmlFor={`edit-employer-registration-${pageEmployer.id}`}>شماره ثبت</label>
+                            <input id={`edit-employer-registration-${pageEmployer.id}`} value={editForm.registrationNumber} onChange={(event) => setEditForm({ ...editForm, registrationNumber: event.target.value })} maxLength={80} />
                           </div>
                           <div className="field">
-                            <label htmlFor={`edit-employer-type-${employer.id}`}>نوع کارفرما</label>
-                            <input id={`edit-employer-type-${employer.id}`} value={editForm.employerType} onChange={(event) => setEditForm({ ...editForm, employerType: event.target.value })} maxLength={100} />
+                            <label htmlFor={`edit-employer-type-${pageEmployer.id}`}>نوع کارفرما</label>
+                            <input id={`edit-employer-type-${pageEmployer.id}`} value={editForm.employerType} onChange={(event) => setEditForm({ ...editForm, employerType: event.target.value })} maxLength={100} />
                           </div>
                           <div className="field">
-                            <label htmlFor={`edit-employer-status-${employer.id}`}>وضعیت</label>
-                            <select id={`edit-employer-status-${employer.id}`} value={editStatus} onChange={(event) => setEditStatus(event.target.value as "ACTIVE" | "INACTIVE" | "UNDER_REVIEW")}>
+                            <label htmlFor={`edit-employer-status-${pageEmployer.id}`}>وضعیت</label>
+                            <select id={`edit-employer-status-${pageEmployer.id}`} value={editStatus} onChange={(event) => setEditStatus(event.target.value as "ACTIVE" | "INACTIVE" | "UNDER_REVIEW")}>
                               <option value="ACTIVE">فعال</option>
                               <option value="INACTIVE">غیرفعال</option>
                               <option value="UNDER_REVIEW">در بررسی</option>
                             </select>
                           </div>
                           <div className="field employer-address-field">
-                            <label htmlFor={`edit-employer-address-${employer.id}`}>نشانی</label>
-                            <textarea id={`edit-employer-address-${employer.id}`} value={editForm.address} onChange={(event) => setEditForm({ ...editForm, address: event.target.value })} maxLength={1000} rows={2} />
+                            <label htmlFor={`edit-employer-address-${pageEmployer.id}`}>نشانی</label>
+                            <textarea id={`edit-employer-address-${pageEmployer.id}`} value={editForm.address} onChange={(event) => setEditForm({ ...editForm, address: event.target.value })} maxLength={1000} rows={2} />
                           </div>
                         </div>
                         <div className="form-actions">
@@ -632,26 +614,26 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                     ) : (
                       <>
                         <div className="employer-detail-grid">
-                          <div><span>نام کارفرما</span><strong>{employer.legal_name}</strong></div>
-                          <div><span>شناسه ملی</span><strong>{employer.national_id || "ثبت نشده"}</strong></div>
-                          <div><span>شماره ثبت</span><strong>{employer.registration_number || "ثبت نشده"}</strong></div>
-                          <div><span>نوع کارفرما</span><strong>{employer.employer_type || "ثبت نشده"}</strong></div>
-                          <div><span>وضعیت</span><strong>{employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</strong></div>
-                          <div className="employer-detail-wide"><span>نشانی</span><strong>{employer.address || "ثبت نشده"}</strong></div>
+                          <div><span>نام کارفرما</span><strong>{pageEmployer.legal_name}</strong></div>
+                          <div><span>شناسه ملی</span><strong>{pageEmployer.national_id || "ثبت نشده"}</strong></div>
+                          <div><span>شماره ثبت</span><strong>{pageEmployer.registration_number || "ثبت نشده"}</strong></div>
+                          <div><span>نوع کارفرما</span><strong>{pageEmployer.employer_type || "ثبت نشده"}</strong></div>
+                          <div><span>وضعیت</span><strong>{pageEmployer.status === "ACTIVE" ? "فعال" : pageEmployer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</strong></div>
+                          <div className="employer-detail-wide"><span>نشانی</span><strong>{pageEmployer.address || "ثبت نشده"}</strong></div>
                         </div>
                         <div className="employer-detail-versions">
                           <strong>نسخه‌های اطلاعات مزد و تاریخ اعتبار</strong>
-                          {employer.versions.length === 0 ? (
+                          {pageEmployer.versions.length === 0 ? (
                             <small>هنوز نسخه‌ای برای این کارفرما وارد نشده است.</small>
                           ) : (
                             <div className="employer-version-table">
-                              {employer.versions.map((version) => (
+                              {pageEmployer.versions.map((version) => (
                                 <button
                                   className={`employer-version-row employer-version-select ${expandedVersionId === version.id ? "employer-version-selected" : ""}`}
                                   type="button"
                                   key={version.id}
                                   aria-expanded={expandedVersionId === version.id}
-                                  onClick={() => void loadVersionDetails(employer.id, version.id, true)}
+                                  onClick={() => void loadVersionDetails(pageEmployer.id, version.id, true)}
                                 >
                                   <strong>نسخه {version.version_label}</strong>
                                   <span>از {formatEffectiveDate(version.effective_from)}</span>
@@ -665,7 +647,7 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                           )}
                         </div>
 
-                        {expandedVersionId && employer.versions.some((version) => version.id === expandedVersionId) && (
+                        {expandedVersionId && pageEmployer.versions.some((version) => version.id === expandedVersionId) && (
                           <div className="employer-version-detail">
                             {loadingVersionId === expandedVersionId && (
                               <div className="inline-loading">در حال دریافت جدول مزد و اطلاعات شغلی این نسخه...</div>
@@ -705,7 +687,6 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                                           <th>امتیاز ثبت‌شده</th>
                                           <th>ضریب ردیف</th>
                                           <th>مزد مبنای روزانه</th>
-                                          <th>ردیف فایل</th>
                                         </tr>
                                       </thead>
                                       <tbody>
@@ -717,7 +698,6 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                                             <td>{row.seniority_points === null ? "—" : new Intl.NumberFormat("fa-IR").format(row.seniority_points)}</td>
                                             <td>{formatDecimal(row.row_multiplier_decimal || versionDetails[expandedVersionId].version.multiplier_decimal)}</td>
                                             <td>{formatRialHundredths(row.row_base_salary_rial_hundredths ?? versionDetails[expandedVersionId].version.base_salary_rial_hundredths)}</td>
-                                            <td>{new Intl.NumberFormat("fa-IR").format(row.source_row_number)}</td>
                                           </tr>
                                         ))}
                                       </tbody>
@@ -766,15 +746,68 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                       </>
                     )}
                   </section>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+          ) : (
+            <div className="question-empty">پروندهٔ کارفرمای موردنظر پیدا نشد.</div>
+          )}
+        </section>
+      )}
 
-      {isAdmin && (
-        <section className="content-card employer-import-card">
+      {view === "create" && (
+        <>
+          <section className="content-card employer-create-page">
+            <div className="card-heading employer-create-heading">
+              <div>
+                <button className="secondary-button employer-back-button" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
+                <h2>کارفرما جدید</h2>
+                <p>مشخصات پایه را دستی ثبت کنید یا دفترچه و جدول مزد را از فایل Excel وارد کنید.</p>
+              </div>
+              {isAdmin && (
+                <button className="primary-button" type="button" onClick={() => setShowImporter((value) => !value)}>
+                  {showImporter ? "بستن ورود اکسل" : "ورود دفترچه و جدول مزد از Excel"}
+                </button>
+              )}
+            </div>
+            {employerFeedback && <div className="form-success" role="status">{employerFeedback}</div>}
+            {employerError && <div className="form-error inline-error" role="alert">{employerError}</div>}
+            {isAdmin ? (
+                        <form className="employer-form" onSubmit={handleCreateEmployer}>
+            <div className="form-section-title">مشخصات پایه کارفرما</div>
+            <div className="employer-form-grid">
+              <div className="field">
+                <label htmlFor="employer-legal-name">نام کارفرما / شرکت *</label>
+                <input id="employer-legal-name" value={createForm.legalName} onChange={(event) => setCreateForm({ ...createForm, legalName: event.target.value })} minLength={2} maxLength={200} required />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-national-id">شناسه ملی</label>
+                <input id="employer-national-id" value={createForm.nationalId} onChange={(event) => setCreateForm({ ...createForm, nationalId: event.target.value })} maxLength={32} />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-registration-number">شماره ثبت</label>
+                <input id="employer-registration-number" value={createForm.registrationNumber} onChange={(event) => setCreateForm({ ...createForm, registrationNumber: event.target.value })} maxLength={80} />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-type">نوع کارفرما</label>
+                <input id="employer-type" value={createForm.employerType} onChange={(event) => setCreateForm({ ...createForm, employerType: event.target.value })} maxLength={100} placeholder="برای نمونه: دستگاه اجرایی، شرکت خصوصی..." />
+              </div>
+              <div className="field employer-address-field">
+                <label htmlFor="employer-address">نشانی</label>
+                <textarea id="employer-address" value={createForm.address} onChange={(event) => setCreateForm({ ...createForm, address: event.target.value })} maxLength={1000} rows={2} />
+              </div>
+            </div>
+            <p className="privacy-note">در نمونه Excel فقط نام کارفرما از عنوان جدول قابل استخراج است؛ شناسه ملی، شماره ثبت، نوع و نشانی در صورت نیاز دستی تکمیل می‌شوند.</p>
+            <div className="form-actions">
+              <button className="secondary-button" type="button" onClick={() => { setCreateForm(emptyEmployerForm); setEmployerError(""); }}>انصراف</button>
+              <button className="primary-button" type="submit" disabled={isSavingEmployer || createForm.legalName.trim().length < 2}>
+                {isSavingEmployer ? "در حال ثبت..." : "ثبت مشخصات"}
+              </button>
+            </div>
+          </form>
+            ) : (
+              <p className="permission-note">ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
+            )}
+          </section>
+          {showImporter && isAdmin && (
+                    <section className="content-card employer-import-card">
           <div className="card-heading">
             <div>
               <h2>ورود دفترچه و جدول مزد از Excel</h2>
@@ -841,7 +874,7 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                     targetEmployer.legalName.trim() &&
                     (!sheet.employerNameInSheet || normalizeEmployerName(sheet.employerNameInSheet) !== normalizeEmployerName(targetEmployer.legalName)),
                   );
-                  const duplicate = included && versionAlreadyExists(sheet, selectedEmployer);
+                  const duplicate = included && versionAlreadyExists(sheet, selectedImportEmployer);
                   return (
                     <article className={`import-sheet-row ${included ? "" : "sheet-excluded"}`} key={sheet.sheetName}>
                       <label className="sheet-checkbox">
@@ -892,11 +925,10 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
             </form>
           )}
         </section>
-      )}
-
-      {!isAdmin && (
-        <p className="permission-note">مشاهده اطلاعات کارفرمایان برای شما فعال است؛ ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
+          )}
+        </>
       )}
     </div>
+  );
   );
 }

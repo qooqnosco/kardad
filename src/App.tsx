@@ -7,6 +7,7 @@ const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
   { id: "cases", title: "پرونده‌های کارشناسی", icon: "▤", group: "پرونده‌ها" },
   { id: "employers", title: "کارفرمایان", icon: "▥", group: "پرونده‌ها" },
+  { id: "employerNew", title: "کارفرما جدید", icon: "＋", group: "پرونده‌ها", parentId: "employers" },
   { id: "workers", title: "کارگران و سوابق اشتغال", icon: "♙", group: "پرونده‌ها" },
   { id: "handbooks", title: "دفترچه‌های مشاغل", icon: "▧", group: "اطلاعات پایه" },
   { id: "jobs", title: "بانک مشاغل", icon: "⌕", group: "اطلاعات پایه" },
@@ -142,7 +143,8 @@ const emptyCaseForm: CaseForm = {
 const descriptions: Record<ModuleId, string> = {
   dashboard: "نمای کلی فعالیت‌ها و پرونده‌های کارشناسی",
   cases: "ثبت و پیگیری پرونده، قرار کارشناسی، پرسش‌های مرجع رسیدگی و مستندات",
-  employers: "مدیریت اطلاعات شرکت‌ها و کارفرمایان طرف پرونده",
+  employers: "فهرست کارفرمایان و پرونده گروه‌ها و جداول مزد",
+  employerNew: "ثبت دستی کارفرمای جدید یا ورود دفترچه و جدول مزد از Excel",
   workers: "اطلاعات کارگران و دوره‌های اشتغال مستند",
   handbooks: "دفترچه اختصاصی هر کارفرما و نسخه‌های تاریخ‌دار اصلاحیه‌ها",
   jobs: "عناوین، کدها، گروه‌ها و شرح وظایف مشاغل",
@@ -672,6 +674,7 @@ function App() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [active, setActive] = useState<ModuleId>("dashboard");
+  const [selectedEmployerId, setSelectedEmployerId] = useState<string | null>(null);
   const [cases, setCases] = useState<CaseRecord[]>([]);
   const [isLoadingCases, setIsLoadingCases] = useState(false);
   const [caseError, setCaseError] = useState("");
@@ -1199,14 +1202,15 @@ function App() {
             <div className="nav-group" key={group}>
               <div className="nav-group-title">{group}</div>
               {modules
-                .filter((item) => item.group === group)
+                .filter((item) => item.group === group && (item.id !== "employerNew" || isAdmin))
                 .map((item) => (
                   <button
-                    className={`nav-item ${active === item.id ? "active" : ""}`}
+                    className={`nav-item ${item.id === "employerNew" ? "nav-sub-item" : ""} ${active === item.id ? "active" : ""}`}
                     key={item.id}
                     type="button"
                     onClick={() => {
                       setActive(item.id);
+                      setSelectedEmployerId(null);
                       setSelectedCase(null);
                       setDetailError("");
                     }}
@@ -1679,15 +1683,27 @@ function App() {
             </section>
           )}
 
-          {active === "employers" && (
-            <EmployersPanel isAdmin={isAdmin} />
+          {(active === "employers" || active === "employerNew") && (
+            <EmployersPanel
+              isAdmin={isAdmin}
+              view={active === "employerNew" ? "create" : selectedEmployerId ? "detail" : "list"}
+              selectedEmployerId={selectedEmployerId}
+              onOpenEmployer={(employerId) => {
+                setSelectedEmployerId(employerId);
+                setActive("employers");
+              }}
+              onBack={() => {
+                setSelectedEmployerId(null);
+                setActive("employers");
+              }}
+            />
           )}
 
           {active === "users" && (
             <AdminUsersPanel isAdmin={isAdmin} />
           )}
 
-          {active !== "dashboard" && active !== "cases" && active !== "users" && active !== "employers" && (
+          {active !== "dashboard" && active !== "cases" && active !== "users" && active !== "employers" && active !== "employerNew" && (
             <section className="content-card module-placeholder">
               <div className="placeholder-icon" aria-hidden="true">{selectedModule.icon}</div>
               <h2>بخش «{selectedModule.title}» در حال آماده‌سازی است</h2>
