@@ -55,8 +55,11 @@
   font-family: "Vazirmatn", Tahoma, sans-serif; font-size: 12px; box-shadow: 0 3px 16px #182b3d20;
 }
 .report-page-header { flex: 0 0 auto; padding-bottom: 13px; border-bottom: 2px solid #24384c; }
-.report-page-header > strong { display: block; margin-bottom: 8px; color: #53677a; font-size: 12px; }
-.report-page-header h1 { margin: 0 0 10px; color: #152b40; font-size: 20px; font-weight: 900; }
+.report-page-header > strong {
+  display: block; margin-bottom: 8px; color: #173a56; font-size: 18px; font-weight: 900;
+  line-height: 1.8; text-align: center;
+}
+.report-page-header h1 { margin: 0 0 10px; color: #152b40; font-size: 20px; font-weight: 900; text-align: center; }
 .report-page-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; color: #627387; font-size: 10px; }
 .report-page-table { width: 100%; border-collapse: collapse; table-layout: auto; color: #172638; font-size: 10px; }
 .report-page-table th, .report-page-table td {

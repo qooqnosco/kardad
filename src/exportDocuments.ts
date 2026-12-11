@@ -82,23 +82,18 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
     right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
   };
 
-  const fullReportTitle = [companyName, title, payload.headerSubtitle].filter(Boolean).join(" — ");
-  const titleRow = worksheet.addRow([fullReportTitle]);
+  const titleRow = worksheet.addRow([""]);
   if (columnCount > 1) worksheet.mergeCells(1, 1, 1, columnCount);
-  if (payload.headerDate) {
-    worksheet.getCell(1, 1).value = {
-      richText: [
-        { text: companyName + "\n", font: { name: "Vazirmatn", size: 9, bold: true, color: { argb: "FF64778A" } } },
-        { text: title + "\n", font: { name: "Vazirmatn", size: 15, bold: true, color: { argb: "FF173A56" } } },
-        { text: String(payload.headerDate), font: { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FF526B80" } } },
-      ],
-    };
-    titleRow.height = 62;
-  } else {
-    titleRow.height = 34;
-  }
+  const headerDetail = payload.headerDate || payload.headerSubtitle;
+  const headerRichText = [
+    { text: companyName + "\\n", font: { name: "Vazirmatn", size: 18, bold: true, color: { argb: "FF173A56" } } },
+    { text: title + (headerDetail ? "\\n" : ""), font: { name: "Vazirmatn", size: 14, bold: true, color: { argb: "FF243F56" } } },
+    ...(headerDetail ? [{ text: String(headerDetail), font: { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FF60758A" } } }] : []),
+  ];
+  worksheet.getCell(1, 1).value = { richText: headerRichText };
+  titleRow.height = headerDetail ? 72 : 58;
   titleRow.eachCell({ includeEmpty: true }, (cell) => {
-    cell.font = { name: "Vazirmatn", size: 13, bold: true, color: { argb: "FF0F172A" } };
+    cell.font = { name: "Vazirmatn", size: 14, bold: true, color: { argb: "FF243F56" } };
     cell.fill = whiteFill;
     cell.alignment = { vertical: "middle", horizontal: "center", readingOrder: "rtl", wrapText: true };
     cell.border = {
