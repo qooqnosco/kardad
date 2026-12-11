@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMultiplierHeader, paginateRows, paginateReportRows, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "../src/export-utils";
+import { formatMultiplierHeader, paginateRows, paginateReportRows, partitionHeaderColumns, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "../src/export-utils";
 
 describe("export document helpers", () => {
   it("escapes formula-like spreadsheet text but preserves numeric values", () => {
@@ -13,6 +13,18 @@ describe("export document helpers", () => {
     expect(formatMultiplierHeader(1.5)).toBe("ضریب: 1.5");
     expect(formatMultiplierHeader(null)).toBe("ضریب: —");
     expect(formatMultiplierHeader("   ")).toBe("ضریب: —");
+  });
+  it("balances four metadata panels across the wage table column widths", () => {
+    expect(partitionHeaderColumns([12, 22, 22, 16, 24], 4)).toEqual([
+      { start: 1, end: 2 },
+      { start: 3, end: 3 },
+      { start: 4, end: 4 },
+      { start: 5, end: 5 },
+    ]);
+    expect(partitionHeaderColumns([10, 20], 4)).toEqual([
+      { start: 1, end: 1 },
+      { start: 2, end: 2 },
+    ]);
   });
   it("normalizes invalid worksheet and file names", () => {
     expect(sanitizeSheetName("گزارش/سال:۱۴۰۵")).toBe("گزارش سال ۱۴۰۵");

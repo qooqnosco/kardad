@@ -1,13 +1,20 @@
-import { formatMultiplierHeader, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./export-utils";
+import { formatMultiplierHeader, partitionHeaderColumns, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./export-utils";
 export { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName, paginateRows, paginateReportRows } from "./export-utils";
 
 export type PageOrientation = "portrait" | "landscape";
 export type PaperSize = "A4" | "A5";
 
+export interface ReportHeaderMetric {
+  label: string;
+  value: string | number;
+}
+
 export interface ExcelTableExportPayload {
   title: string;
   companyName?: string;
   headerSubtitle?: string;
+  headerDate?: string | null;
+  headerMetrics?: readonly ReportHeaderMetric[];
   multiplier?: string | null;
   paperSize?: PaperSize;
   sheetName?: string;
@@ -78,7 +85,18 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   const fullReportTitle = [companyName, title, payload.headerSubtitle].filter(Boolean).join(" — ");
   const titleRow = worksheet.addRow([fullReportTitle]);
   if (columnCount > 1) worksheet.mergeCells(1, 1, 1, columnCount);
-  titleRow.height = 34;
+  if (payload.headerDate) {
+    worksheet.getCell(1, 1).value = {
+      richText: [
+        { text: companyName + "\n", font: { name: "Vazirmatn", size: 9, bold: true, color: { argb: "FF64778A" } } },
+        { text: title + "\n", font: { name: "Vazirmatn", size: 15, bold: true, color: { argb: "FF173A56" } } },
+        { text: String(payload.headerDate), font: { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FF526B80" } } },
+      ],
+    };
+    titleRow.height = 62;
+  } else {
+    titleRow.height = 34;
+  }
   titleRow.eachCell({ includeEmpty: true }, (cell) => {
     cell.font = { name: "Vazirmatn", size: 13, bold: true, color: { argb: "FF0F172A" } };
     cell.fill = whiteFill;
@@ -91,20 +109,59 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
     };
   });
 
-  const metaRow = worksheet.addRow([formatMultiplierHeader(payload.multiplier)]);
-  if (columnCount > 1) worksheet.mergeCells(2, 1, 2, columnCount);
-  metaRow.height = 25;
-  metaRow.eachCell({ includeEmpty: true }, (cell) => {
-    cell.font = { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FF475569" } };
-    cell.fill = whiteFill;
-    cell.alignment = { vertical: "middle", horizontal: "center", readingOrder: "rtl", wrapText: true };
-    cell.border = {
-      top: { style: "thin", color: { argb: "FFCBD5E1" } },
-      bottom: { style: "medium", color: { argb: "FF0F172A" } },
-      left: { style: "thin", color: { argb: "FFCBD5E1" } },
-      right: { style: "thin", color: { argb: "FFCBD5E1" } },
-    };
-  });
+  if (payload.headerMetrics && payload.headerMetrics.length > 0) {
+    const metaRow = worksheet.addRow(new Array(columnCount).fill(null));
+    const widths = payload.columnWidths?.map((width) => Math.max(8, Math.min(60, width || 18)))
+      || new Array(columnCount).fill(18);
+    const ranges = partitionHeaderColumns(widths, payload.headerMetrics.length);
+    const metricGroups = ranges.map(() => [] as ReportHeaderMetric[]);
+    payload.headerMetrics.forEach((metric, index) => {
+      metricGroups[Math.min(index, metricGroups.length - 1)]?.push(metric);
+    });
+    metaRow.height = 46;
+    ranges.forEach((range, index) => {
+      if (range.start < range.end) worksheet.mergeCells(2, range.start, 2, range.end);
+      const metrics = metricGroups[index] || [];
+      const richText = metrics.flatMap((metric, metricIndex) => {
+        const safeValue = String(sanitizeExcelCell(metric.value) ?? "—");
+        const lines = [
+          { text: metric.label + "\n", font: { name: "Vazirmatn", size: 9, bold: true, color: { argb: "FF60758A" } } },
+          { text: safeValue, font: { name: "Vazirmatn", size: 12, bold: true, color: { argb: "FF173A56" } } },
+        ];
+        return metricIndex === 0 ? lines : [{ text: "\n", font: { name: "Vazirmatn", size: 8 } }, ...lines];
+      });
+      for (let column = range.start; column <= range.end; column += 1) {
+        const cell = worksheet.getCell(2, column);
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: index % 2 === 0 ? "FFF0F6FA" : "FFF6F9FC" } };
+        cell.alignment = { vertical: "middle", horizontal: "center", readingOrder: "rtl", wrapText: true };
+        cell.border = {
+          top: { style: "thin", color: { argb: "FFB7C9D7" } },
+          bottom: { style: "medium", color: { argb: "FF365B78" } },
+          left: { style: "thin", color: { argb: "FFCBD7E1" } },
+          right: { style: "thin", color: { argb: "FFCBD7E1" } },
+        };
+      }
+      const cell = worksheet.getCell(2, range.start);
+      cell.value = { richText };
+      cell.font = { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FF173A56" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", readingOrder: "rtl", wrapText: true };
+    });
+  } else {
+    const metaRow = worksheet.addRow([formatMultiplierHeader(payload.multiplier)]);
+    if (columnCount > 1) worksheet.mergeCells(2, 1, 2, columnCount);
+    metaRow.height = 25;
+    metaRow.eachCell({ includeEmpty: true }, (cell) => {
+      cell.font = { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FF475569" } };
+      cell.fill = whiteFill;
+      cell.alignment = { vertical: "middle", horizontal: "center", readingOrder: "rtl", wrapText: true };
+      cell.border = {
+        top: { style: "thin", color: { argb: "FFCBD5E1" } },
+        bottom: { style: "medium", color: { argb: "FF0F172A" } },
+        left: { style: "thin", color: { argb: "FFCBD5E1" } },
+        right: { style: "thin", color: { argb: "FFCBD5E1" } },
+      };
+    });
+  }
 
   const headerRow = worksheet.addRow(payload.headers.map((header) => String(sanitizeExcelCell(header) ?? "")));
   headerRow.height = 30;

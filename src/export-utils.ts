@@ -84,3 +84,50 @@ export function formatMultiplierHeader(value: string | number | null | undefined
   const multiplier = value === null || value === undefined ? "" : String(value).trim();
   return "ضریب: " + (multiplier || "—");
 }
+
+export interface HeaderColumnRange {
+  start: number;
+  end: number;
+}
+
+/** Splits adjacent spreadsheet columns into visually balanced merged header cells. */
+export function partitionHeaderColumns(
+  columnWidths: readonly number[],
+  groupCount: number,
+): HeaderColumnRange[] {
+  const columnCount = columnWidths.length;
+  if (columnCount === 0) return [];
+  const safeGroupCount = Math.max(1, Math.min(columnCount, Math.floor(groupCount) || 1));
+  const widths = columnWidths.map((width) => Number.isFinite(width) ? Math.max(1, width) : 18);
+  const prefix = [0];
+  widths.forEach((width) => prefix.push(prefix[prefix.length - 1] + width));
+  const target = prefix[columnCount] / safeGroupCount;
+  const costs = Array.from({ length: safeGroupCount + 1 }, () => new Array<number>(columnCount + 1).fill(Number.POSITIVE_INFINITY));
+  const previous = Array.from({ length: safeGroupCount + 1 }, () => new Array<number>(columnCount + 1).fill(-1));
+  costs[0][0] = 0;
+
+  for (let groups = 1; groups <= safeGroupCount; groups += 1) {
+    for (let end = groups; end <= columnCount - (safeGroupCount - groups); end += 1) {
+      for (let start = groups - 1; start < end; start += 1) {
+        const priorCost = costs[groups - 1][start];
+        if (!Number.isFinite(priorCost)) continue;
+        const groupWidth = prefix[end] - prefix[start];
+        const candidate = priorCost + (groupWidth - target) ** 2;
+        if (candidate < costs[groups][end]) {
+          costs[groups][end] = candidate;
+          previous[groups][end] = start;
+        }
+      }
+    }
+  }
+
+  const ranges: HeaderColumnRange[] = [];
+  let end = columnCount;
+  for (let groups = safeGroupCount; groups > 0; groups -= 1) {
+    const start = previous[groups][end];
+    if (start < 0) return [];
+    ranges.push({ start: start + 1, end });
+    end = start;
+  }
+  return ranges.reverse();
+}

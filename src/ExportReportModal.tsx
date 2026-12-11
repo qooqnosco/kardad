@@ -5,6 +5,7 @@ import {
   exportTableToExcel,
   paginateReportRows,
   type ExcelTableExportPayload,
+  type ReportHeaderMetric,
   type PageOrientation,
   type PaperSize,
 } from "./exportDocuments";
@@ -23,6 +24,8 @@ interface ExportReportButtonProps<Row> {
   filenameBase?: string;
   companyName?: string;
   headerSubtitle?: string;
+  headerDate?: string | null;
+  headerMetrics?: readonly ReportHeaderMetric[];
   multiplier?: string | null;
   defaultOrientation?: PageOrientation;
   defaultPaperSize?: PaperSize;
@@ -61,6 +64,8 @@ function ExportReportModal<Row>({
   filenameBase,
   companyName = "سامانه کارداد",
   headerSubtitle,
+  headerDate,
+  headerMetrics,
   multiplier = null,
   defaultOrientation = "portrait",
   defaultPaperSize = "A4",
@@ -118,6 +123,8 @@ function ExportReportModal<Row>({
         title,
         companyName,
         headerSubtitle,
+        headerDate,
+        headerMetrics,
         multiplier,
         paperSize,
         filenameBase: filenameBase || title,
@@ -166,10 +173,23 @@ function ExportReportModal<Row>({
       <header className="report-page-header">
         <strong>{companyName}</strong>
         <h1>{title}</h1>
-        {headerSubtitle && <p className="report-page-subtitle">{headerSubtitle}</p>}
-        <div className="report-page-meta">
-          <span>ضریب: {multiplier?.trim() || "—"}</span>
-        </div>
+        {headerDate
+          ? <p className="report-page-subtitle report-page-subtitle-centered">{headerDate}</p>
+          : headerSubtitle && <p className="report-page-subtitle">{headerSubtitle}</p>}
+        {headerMetrics && headerMetrics.length > 0 ? (
+          <div className="report-page-metrics">
+            {headerMetrics.map((metric) => (
+              <div className="report-page-metric" key={metric.label}>
+                <span>{metric.label}</span>
+                <strong>{metric.value}</strong>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="report-page-meta">
+            <span>ضریب: {multiplier?.trim() || "—"}</span>
+          </div>
+        )}
       </header>
 
       {visibleColumns.length > 0 ? (

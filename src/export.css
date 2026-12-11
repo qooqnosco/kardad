@@ -115,6 +115,17 @@
 .export-report-trigger-icon:hover:not(:disabled) { background: linear-gradient(145deg,#e1f3ff,#c9e7f8); border-color: #8dbbd5; transform: translateY(-1px); }
 .export-report-trigger-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .report-page-subtitle { margin: -3px 0 9px; color: #405b72; font-size: 12px; font-weight: 800; }
+.report-page-subtitle-centered { text-align: center; }
+.report-page-metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 10px;
+}
+.report-page-metric {
+  display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0;
+  padding: 9px 11px; border: 1px solid #d8e3eb; border-radius: 8px;
+  background: linear-gradient(180deg, #f7fafc, #eef4f8);
+}
+.report-page-metric span { color: #62798d; font-size: 9px; font-weight: 800; }
+.report-page-metric strong { color: #1b3d59; font-size: 12px; font-weight: 900; overflow-wrap: anywhere; }
 .employer-icon-action,.employer-import-icon-button {
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
   width: 38px; height: 38px; padding: 8px; border: 1px solid transparent; border-radius: 10px;

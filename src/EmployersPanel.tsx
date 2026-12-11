@@ -1114,10 +1114,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                           {versionDetailError&&<div className="form-error inline-error" role="alert">{versionDetailError}</div>}
                           {activeWageDetail && (<><div className="employer-wage-heading employer-wage-table-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}</small></div><div className="employer-wage-heading-actions">
                             {activeWageDetail.rows.length > 0 && <ExportReportButton
-                              title="جدول مزد گروه‌های شغلی"
+                              title={"جدول مزد گروه‌های شغلی · سال " + activeWageDetail.version.version_label}
                               companyName={pageEmployer.legal_name}
-                              headerSubtitle={"سال جدول مزد: " + activeWageDetail.version.version_label}
-                              multiplier={formatDecimal(activeWageDetail.version.multiplier_decimal)}
+                              headerDate={"تاریخ اجرا: " + formatEffectiveDate(activeWageDetail.version.effective_from)}
+                              headerMetrics={[
+                                { label: "ضریب ریالی جدول مزد", value: formatDecimal(activeWageDetail.version.multiplier_decimal) },
+                                { label: "مزد مبنای روزانه", value: formatRialHundredths(activeWageDetail.version.base_salary_rial_hundredths) + " ریال" },
+                                { label: "تعداد گروه‌ها", value: new Intl.NumberFormat("fa-IR").format(activeWageDetail.rows.length) },
+                                { label: "وضعیت بازبینی", value: activeWageDetail.version.review_status === "VERIFIED" ? "تأیید کارشناسی" : activeWageDetail.version.review_status === "REJECTED" ? "ردشده" : "نیازمند بررسی" },
+                              ]}
                               filenameBase={"جدول_مزد_" + pageEmployer.legal_name + "_" + activeWageDetail.version.version_label}
                               defaultOrientation="landscape" rows={activeWageDetail.rows}
                               columns={[
