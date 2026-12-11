@@ -1,5 +1,5 @@
 import { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./export-utils";
-export { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName, paginateRows } from "./export-utils";
+export { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName, paginateRows, paginateReportRows } from "./export-utils";
 
 export type PageOrientation = "portrait" | "landscape";
 
