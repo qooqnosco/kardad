@@ -1124,6 +1124,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                                 { label: "وضعیت بازبینی", value: activeWageDetail.version.review_status === "VERIFIED" ? "تأیید کارشناسی" : activeWageDetail.version.review_status === "REJECTED" ? "ردشده" : "نیازمند بررسی" },
                               ]}
                               filenameBase={"جدول_مزد_" + pageEmployer.legal_name + "_" + activeWageDetail.version.version_label}
+                              maxRowsPerPage={20} largeCenteredTable
                               defaultOrientation="portrait" defaultPaperSize="A4" rows={activeWageDetail.rows}
                               columns={[
                                 { key: "job_group", label: "گروه", width: 12, value: (row) => new Intl.NumberFormat("fa-IR").format(row.job_group) },

@@ -27,6 +27,8 @@ interface ExportReportButtonProps<Row> {
   headerDate?: string | null;
   headerMetrics?: readonly ReportHeaderMetric[];
   multiplier?: string | null;
+  maxRowsPerPage?: number;
+  largeCenteredTable?: boolean;
   defaultOrientation?: PageOrientation;
   defaultPaperSize?: PaperSize;
   buttonLabel?: string;
@@ -67,6 +69,8 @@ function ExportReportModal<Row>({
   headerDate,
   headerMetrics,
   multiplier = null,
+  maxRowsPerPage,
+  largeCenteredTable = false,
   defaultOrientation = "portrait",
   defaultPaperSize = "A4",
 }: ExportReportModalProps<Row>) {
@@ -98,8 +102,11 @@ function ExportReportModal<Row>({
     [columns, selectedKeys],
   );
   const pageRows = useMemo(
-    () => paginateReportRows(rows, visibleColumns, orientation, paperSize),
-    [rows, visibleColumns, orientation, paperSize],
+    () => paginateReportRows(rows, visibleColumns, orientation, paperSize, {
+      maxRowsPerPage,
+      fontSize: largeCenteredTable ? 14 : 10,
+    }),
+    [rows, visibleColumns, orientation, paperSize, maxRowsPerPage, largeCenteredTable],
   );
   const pageWidth = paperSize === "A5"
     ? (orientation === "portrait" ? 559 : 794)
@@ -126,6 +133,8 @@ function ExportReportModal<Row>({
         headerDate,
         headerMetrics,
         multiplier,
+        maxRowsPerPage,
+        largeCenteredTable,
         paperSize,
         filenameBase: filenameBase || title,
         sheetName: title,
@@ -162,7 +171,7 @@ function ExportReportModal<Row>({
 
   const paperPages = pageRows.map((page, pageIndex) => (
     <article
-      className="report-print-page"
+      className={largeCenteredTable ? "report-print-page report-print-page-large-centered" : "report-print-page"}
       data-report-page="true"
       data-orientation={orientation}
       data-paper-size={paperSize}
@@ -193,7 +202,7 @@ function ExportReportModal<Row>({
       </header>
 
       {visibleColumns.length > 0 ? (
-        <table className="report-page-table">
+        <table className={largeCenteredTable ? "report-page-table report-page-table-large-centered" : "report-page-table"}>
           <colgroup>
             {visibleColumns.map((column) => (
               <col key={column.key} style={{ width: ((column.width || 18) / visibleColumns.reduce((sum, item) => sum + (item.width || 18), 0) * 100) + "%" }} />

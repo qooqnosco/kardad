@@ -29,20 +29,32 @@ export interface ReportValueColumn<Row> {
   value: (row: Row) => string | number | null | undefined;
 }
 
-/** Estimates wrapped row heights and keeps complete rows together on A4 and A5 pages. */
+export interface ReportPaginationOptions {
+  maxRowsPerPage?: number;
+  fontSize?: number;
+}
+
+/** Estimates wrapped row heights, obeys optional row caps, and keeps complete rows together. */
 export function paginateReportRows<Row>(
   rows: readonly Row[],
   columns: readonly ReportValueColumn<Row>[],
   orientation: "portrait" | "landscape",
   paperSize: "A4" | "A5" = "A4",
+  options: ReportPaginationOptions = {},
 ): Row[][] {
   if (rows.length === 0) return [[]];
   const isA5 = paperSize === "A5";
+  const maxRowsPerPage = options.maxRowsPerPage && Number.isFinite(options.maxRowsPerPage)
+    ? Math.max(1, Math.floor(options.maxRowsPerPage))
+    : Number.POSITIVE_INFINITY;
+  const fontSize = Number.isFinite(options.fontSize)
+    ? Math.max(8, Math.min(24, options.fontSize as number))
+    : 10;
   if (columns.length === 0) {
-    const rowsPerPage = isA5
+    const defaultRowsPerPage = isA5
       ? (orientation === "portrait" ? 10 : 8)
       : (orientation === "portrait" ? 18 : 14);
-    return paginateRows(rows, rowsPerPage);
+    return paginateRows(rows, Math.min(defaultRowsPerPage, maxRowsPerPage));
   }
 
   const pageTableHeight = isA5
@@ -61,13 +73,15 @@ export function paginateReportRows<Row>(
     for (const column of columns) {
       const widthWeight = Math.max(8, column.width || 18);
       const columnPixelWidth = contentWidth * widthWeight / totalColumnWidth;
-      const charactersPerLine = Math.max(8, Math.floor(columnPixelWidth / 6.4));
+      const charactersPerLine = Math.max(6, Math.floor(columnPixelWidth / (fontSize * 0.52)));
       const value = column.value(row);
       const text = value === null || value === undefined ? "" : String(value);
       lineCount = Math.max(lineCount, Math.ceil(Math.max(1, text.length) / charactersPerLine));
     }
-    const rowHeight = 18 + lineCount * 18;
-    if (currentPage.length > 0 && usedHeight + rowHeight > pageTableHeight) {
+    const rowHeight = 14 + lineCount * fontSize * 1.45;
+    if (currentPage.length > 0 && (
+      currentPage.length >= maxRowsPerPage || usedHeight + rowHeight > pageTableHeight
+    )) {
       currentPages.push(currentPage);
       currentPage = [];
       usedHeight = 0;
@@ -83,6 +97,34 @@ export function paginateReportRows<Row>(
 export function formatMultiplierHeader(value: string | number | null | undefined): string {
   const multiplier = value === null || value === undefined ? "" : String(value).trim();
   return "ضریب: " + (multiplier || "—");
+}
+
+export interface ManualRowBreak {
+  id: number;
+  max: number;
+  min: number;
+  man: number;
+}
+
+/** Creates Excel manual row breaks after each full batch of data rows. */
+export function createManualRowBreaks(
+  dataRowCount: number,
+  maxRowsPerPage: number,
+  headerRowCount = 3,
+): ManualRowBreak[] {
+  const safeRowCount = Math.max(0, Math.floor(dataRowCount));
+  const safePageSize = Math.floor(maxRowsPerPage);
+  if (safePageSize < 1 || safeRowCount <= safePageSize) return [];
+  const breaks: ManualRowBreak[] = [];
+  for (let completedRows = safePageSize; completedRows < safeRowCount; completedRows += safePageSize) {
+    breaks.push({
+      id: headerRowCount + completedRows,
+      max: 16383,
+      min: 0,
+      man: 1,
+    });
+  }
+  return breaks;
 }
 
 export interface HeaderColumnRange {

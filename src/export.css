@@ -68,6 +68,13 @@
 }
 .report-page-table th { background: #edf2f6; color: #1c354d; font-weight: 900; text-align: center; }
 .report-page-table tbody tr:nth-child(even) { background: #f8fafc; }
+.report-page-table-large-centered { font-size: 14px; }
+.report-page-table-large-centered th {
+  padding: 8px 5px; font-size: 13px; font-weight: 900; text-align: center;
+}
+.report-page-table-large-centered td {
+  padding: 7px 5px; font-size: 14px; font-weight: 900; text-align: center; line-height: 1.55;
+}
 .report-page-footer {
   display: flex; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 9px;
   border-top: 1px solid #dce4eb; color: #718295; font-size: 9px;

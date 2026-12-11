@@ -1,4 +1,4 @@
-import { formatMultiplierHeader, partitionHeaderColumns, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./export-utils";
+import { createManualRowBreaks, formatMultiplierHeader, partitionHeaderColumns, sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./export-utils";
 export { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName, paginateRows, paginateReportRows } from "./export-utils";
 
 export type PageOrientation = "portrait" | "landscape";
@@ -16,6 +16,8 @@ export interface ExcelTableExportPayload {
   headerDate?: string | null;
   headerMetrics?: readonly ReportHeaderMetric[];
   multiplier?: string | null;
+  maxRowsPerPage?: number;
+  largeCenteredTable?: boolean;
   paperSize?: PaperSize;
   sheetName?: string;
   filenameBase?: string;
@@ -46,6 +48,7 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   const orientation = payload.orientation || "portrait";
   const paperSize = payload.paperSize || "A4";
   const workbook = new ExcelJS.Workbook();
+  const largeCenteredTable = payload.largeCenteredTable === true;
 
   workbook.creator = companyName;
   workbook.subject = title;
@@ -58,11 +61,14 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
     pageSetup: {
       paperSize: paperSize === "A5" ? 11 : 9,
       orientation,
-      fitToPage: true,
+      fitToPage: !largeCenteredTable,
       fitToWidth: 1,
       fitToHeight: 0,
+      ...(largeCenteredTable ? { scale: 95 } : {}),
       horizontalCentered: true,
-      margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+      margins: largeCenteredTable
+        ? { left: 0.22, right: 0.22, top: 0.3, bottom: 0.3, header: 0.12, footer: 0.12 }
+        : { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
     },
   });
 
@@ -113,7 +119,7 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
     payload.headerMetrics.forEach((metric, index) => {
       metricGroups[Math.min(index, metricGroups.length - 1)]?.push(metric);
     });
-    metaRow.height = 46;
+    metaRow.height = largeCenteredTable ? 52 : 46;
     ranges.forEach((range, index) => {
       if (range.start < range.end) worksheet.mergeCells(2, range.start, 2, range.end);
       const metrics = metricGroups[index] || [];
@@ -159,9 +165,9 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   }
 
   const headerRow = worksheet.addRow(payload.headers.map((header) => String(sanitizeExcelCell(header) ?? "")));
-  headerRow.height = 30;
+  headerRow.height = largeCenteredTable ? 36 : 30;
   headerRow.eachCell({ includeEmpty: true }, (cell) => {
-    cell.font = { name: "Vazirmatn", size: 10.5, bold: true, color: { argb: "FF0F172A" } };
+    cell.font = { name: "Vazirmatn", size: largeCenteredTable ? 13 : 10.5, bold: true, color: { argb: "FF0F172A" } };
     cell.fill = whiteFill;
     cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true, readingOrder: "rtl" };
     cell.border = {
@@ -174,19 +180,29 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
 
   payload.rows.forEach((values) => {
     const row = worksheet.addRow(payload.headers.map((_, index) => sanitizeExcelCell(values[index])));
-    row.height = 25;
+    row.height = largeCenteredTable ? 30 : 25;
     row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
-      cell.font = { name: "Vazirmatn", size: 10, bold: columnNumber === 1, color: { argb: "FF0F172A" } };
+      cell.font = {
+        name: "Vazirmatn",
+        size: largeCenteredTable ? 15 : 10,
+        bold: largeCenteredTable || columnNumber === 1,
+        color: { argb: "FF0F172A" },
+      };
       cell.fill = whiteFill;
       cell.alignment = {
         vertical: "middle",
-        horizontal: columnNumber === 1 ? "center" : "right",
+        horizontal: largeCenteredTable || columnNumber === 1 ? "center" : "right",
         wrapText: true,
         readingOrder: "rtl",
       };
       cell.border = thinBorder;
     });
   });
+
+  if (payload.maxRowsPerPage && payload.maxRowsPerPage > 0) {
+    (worksheet as unknown as { rowBreaks: Array<{ id: number; max: number; min: number; man: number }> }).rowBreaks =
+      createManualRowBreaks(payload.rows.length, payload.maxRowsPerPage, 3);
+  }
 
   const lastRow = Math.max(3, payload.rows.length + 3);
   const lastColumnLetter = worksheet.getColumn(columnCount).letter;
