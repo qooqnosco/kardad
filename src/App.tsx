@@ -591,7 +591,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
           </div>
           <div className="admin-users-heading-actions">
             {users.length > 0 && <ExportReportButton
-              title="فهرست کاربران سامانه" filenameBase="فهرست_کاربران" defaultOrientation="landscape"
+              title="فهرست کاربران سامانه" filenameBase="فهرست_کاربران" defaultOrientation="portrait" defaultPaperSize="A4"
               rows={users}
               columns={[
                 { key: "displayName", label: "نام و نام خانوادگی", width: 24, value: (item) => item.displayName },
@@ -630,7 +630,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
             <p>پیوندهای استفاده‌نشده که هنوز منقضی نشده‌اند</p>
           </div>
           {invitations.length > 0 && <ExportReportButton
-            title="دعوت‌های فعال سامانه" filenameBase="دعوت‌های_فعال" defaultOrientation="landscape"
+            title="دعوت‌های فعال سامانه" filenameBase="دعوت‌های_فعال" defaultOrientation="portrait" defaultPaperSize="A4"
             rows={invitations}
             columns={[
               { key: "display_name", label: "نام دعوت‌شونده", width: 24, value: (item) => item.display_name },
@@ -1764,7 +1764,7 @@ function App() {
                     </div>
                     <div className="case-list-heading-actions">
                       {cases.length > 0 && <ExportReportButton
-                        title="فهرست پرونده‌های قابل دسترسی" filenameBase="فهرست_پرونده‌ها" defaultOrientation="landscape"
+                        title="فهرست پرونده‌های قابل دسترسی" filenameBase="فهرست_پرونده‌ها" defaultOrientation="portrait" defaultPaperSize="A4"
                         rows={cases}
                         columns={[
                           { key: "case_number", label: "شماره پرونده", width: 18, value: (record) => record.case_number },
