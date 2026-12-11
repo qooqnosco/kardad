@@ -240,7 +240,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   }, [selectedSheets, targetEmployer.legalName]);
   const duplicateSheets = useMemo(
     () => selectedSheets.filter((sheet) => versionAlreadyExists(sheet, selectedImportEmployer)),
-    [selectedSheets, selectedEmployer],
+    [selectedSheets, selectedImportEmployer],
   );
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -929,6 +929,5 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
         </>
       )}
     </div>
-  );
   );
 }
