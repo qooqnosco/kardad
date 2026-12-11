@@ -2,10 +2,13 @@ import { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName } from "./ex
 export { sanitizeExcelCell, sanitizeFilenameBase, sanitizeSheetName, paginateRows, paginateReportRows } from "./export-utils";
 
 export type PageOrientation = "portrait" | "landscape";
+export type PaperSize = "A4" | "A5";
 
 export interface ExcelTableExportPayload {
   title: string;
   companyName?: string;
+  headerSubtitle?: string;
+  paperSize?: PaperSize;
   sheetName?: string;
   filenameBase?: string;
   orientation?: PageOrientation;
@@ -43,6 +46,7 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   const title = String(payload.title || "گزارش").trim();
   const timestamp = payload.timestampText || defaultPersianDateTime();
   const orientation = payload.orientation || "portrait";
+  const paperSize = payload.paperSize || "A4";
   const workbook = new ExcelJS.Workbook();
 
   workbook.creator = companyName;
@@ -54,7 +58,7 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   const worksheet = workbook.addWorksheet(sanitizeSheetName(payload.sheetName || "گزارش"), {
     views: [{ rightToLeft: true, showGridLines: false }],
     pageSetup: {
-      paperSize: 9,
+      paperSize: paperSize === "A5" ? 11 : 9,
       orientation,
       fitToPage: true,
       fitToWidth: 1,
@@ -80,7 +84,8 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
     right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
   };
 
-  const titleRow = worksheet.addRow([companyName + " — " + title]);
+  const fullReportTitle = [companyName, title, payload.headerSubtitle].filter(Boolean).join(" — ");
+  const titleRow = worksheet.addRow([fullReportTitle]);
   if (columnCount > 1) worksheet.mergeCells(1, 1, 1, columnCount);
   titleRow.height = 34;
   titleRow.eachCell({ includeEmpty: true }, (cell) => {
@@ -96,7 +101,9 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   });
 
   const metaRow = worksheet.addRow([
-    companyName + " · زمان استخراج: " + timestamp + " · تعداد رکوردها: " + new Intl.NumberFormat("fa-IR").format(payload.rows.length),
+    [payload.headerSubtitle, "زمان استخراج: " + timestamp, "تعداد رکوردها: " + new Intl.NumberFormat("fa-IR").format(payload.rows.length)]
+      .filter(Boolean)
+      .join(" · "),
   ]);
   if (columnCount > 1) worksheet.mergeCells(2, 1, 2, columnCount);
   metaRow.height = 25;
@@ -169,11 +176,13 @@ interface JpegPage {
   heightPx: number;
 }
 
-/** Builds an image-based PDF; every already-paginated A4 element becomes one PDF page. */
-function buildPdfFromJpegPages(pages: JpegPage[], orientation: PageOrientation): Blob {
+/** Builds an image-based PDF; each report page becomes an A4 or A5 PDF page. */
+function buildPdfFromJpegPages(pages: JpegPage[], orientation: PageOrientation, paperSize: PaperSize): Blob {
   if (pages.length === 0) throw new Error("صفحه‌ای برای ساخت PDF وجود ندارد.");
-  const pageWidth = orientation === "landscape" ? 841.89 : 595.28;
-  const pageHeight = orientation === "landscape" ? 595.28 : 841.89;
+  const portraitWidth = paperSize === "A5" ? 419.53 : 595.28;
+  const portraitHeight = paperSize === "A5" ? 595.28 : 841.89;
+  const pageWidth = orientation === "landscape" ? portraitHeight : portraitWidth;
+  const pageHeight = orientation === "landscape" ? portraitWidth : portraitHeight;
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [0];
@@ -260,6 +269,7 @@ export async function downloadPagesAsPdf(
   elements: readonly HTMLElement[],
   filenameBase = "report",
   orientation: PageOrientation = "portrait",
+  paperSize: PaperSize = "A4",
 ): Promise<void> {
   if (elements.length === 0) throw new Error("صفحه‌ای برای ساخت PDF پیدا نشد.");
   await document.fonts.ready;
@@ -289,7 +299,7 @@ export async function downloadPagesAsPdf(
   }
 
   downloadBlob(
-    buildPdfFromJpegPages(pages, orientation),
+    buildPdfFromJpegPages(pages, orientation, paperSize),
     sanitizeFilenameBase(filenameBase) + "_" + Date.now() + ".pdf",
   );
 }

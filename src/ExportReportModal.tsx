@@ -6,6 +6,7 @@ import {
   paginateReportRows,
   type ExcelTableExportPayload,
   type PageOrientation,
+  type PaperSize,
 } from "./exportDocuments";
 
 export interface ExportColumn<Row> {
@@ -21,8 +22,12 @@ interface ExportReportButtonProps<Row> {
   rows: readonly Row[];
   filenameBase?: string;
   companyName?: string;
+  headerSubtitle?: string;
   defaultOrientation?: PageOrientation;
+  defaultPaperSize?: PaperSize;
   buttonLabel?: string;
+  iconOnly?: boolean;
+  iconType?: "download" | "printer";
   disabled?: boolean;
 }
 
@@ -54,9 +59,12 @@ function ExportReportModal<Row>({
   rows,
   filenameBase,
   companyName = "سامانه کارداد",
+  headerSubtitle,
   defaultOrientation = "portrait",
+  defaultPaperSize = "A4",
 }: ExportReportModalProps<Row>) {
   const [orientation, setOrientation] = useState<PageOrientation>(defaultOrientation);
+  const [paperSize, setPaperSize] = useState<PaperSize>(defaultPaperSize);
   const [selectedKeys, setSelectedKeys] = useState<string[]>(() => columns.map((column) => column.key));
   const [isCreatingExcel, setIsCreatingExcel] = useState(false);
   const [isCreatingPdf, setIsCreatingPdf] = useState(false);
@@ -68,6 +76,7 @@ function ExportReportModal<Row>({
   useEffect(() => {
     if (!isOpen) return;
     setOrientation(defaultOrientation);
+    setPaperSize(defaultPaperSize);
     setSelectedKeys(columns.map((column) => column.key));
     setError("");
     setPortalContainer(getPrintPortal());
@@ -75,15 +84,15 @@ function ExportReportModal<Row>({
     return () => {
       document.body.classList.remove("print-portal-active");
     };
-  }, [isOpen, defaultOrientation]);
+  }, [isOpen, defaultOrientation, defaultPaperSize]);
 
   const visibleColumns = useMemo(
     () => columns.filter((column) => selectedKeys.includes(column.key)),
     [columns, selectedKeys],
   );
   const pageRows = useMemo(
-    () => paginateReportRows(rows, visibleColumns, orientation),
-    [rows, visibleColumns, orientation],
+    () => paginateReportRows(rows, visibleColumns, orientation, paperSize),
+    [rows, visibleColumns, orientation, paperSize],
   );
   const timestamp = useMemo(
     () => new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", {
@@ -92,8 +101,12 @@ function ExportReportModal<Row>({
     }).format(new Date()),
     [isOpen],
   );
-  const pageWidth = orientation === "portrait" ? 794 : 1123;
-  const pageHeight = orientation === "portrait" ? 1123 : 794;
+  const pageWidth = paperSize === "A5"
+    ? (orientation === "portrait" ? 559 : 794)
+    : (orientation === "portrait" ? 794 : 1123);
+  const pageHeight = paperSize === "A5"
+    ? (orientation === "portrait" ? 794 : 559)
+    : (orientation === "portrait" ? 1123 : 794);
 
   function toggleColumn(key: string) {
     setSelectedKeys((current) =>
@@ -109,6 +122,8 @@ function ExportReportModal<Row>({
       const payload: ExcelTableExportPayload = {
         title,
         companyName,
+        headerSubtitle,
+        paperSize,
         filenameBase: filenameBase || title,
         sheetName: title,
         orientation,
@@ -132,7 +147,7 @@ function ExportReportModal<Row>({
     setIsCreatingPdf(true);
     setError("");
     try {
-      await downloadPagesAsPdf(pageElements, filenameBase || title, orientation);
+      await downloadPagesAsPdf(pageElements, filenameBase || title, orientation, paperSize);
     } catch {
       setError("ساخت PDF انجام نشد. چاپ مستقیم همچنان در دسترس است.");
     } finally {
@@ -147,6 +162,7 @@ function ExportReportModal<Row>({
       className="report-print-page"
       data-report-page="true"
       data-orientation={orientation}
+      data-paper-size={paperSize}
       key={"page-" + pageIndex}
       style={{ width: pageWidth + "px", height: pageHeight + "px" }}
       dir="rtl"
@@ -154,6 +170,7 @@ function ExportReportModal<Row>({
       <header className="report-page-header">
         <strong>{companyName}</strong>
         <h1>{title}</h1>
+        {headerSubtitle && <p className="report-page-subtitle">{headerSubtitle}</p>}
         <div className="report-page-meta">
           <span>زمان تهیه: {timestamp}</span>
           <span>تعداد رکوردها: {new Intl.NumberFormat("fa-IR").format(rows.length)}</span>
@@ -191,7 +208,7 @@ function ExportReportModal<Row>({
 
   return (
     <>
-      <style>{ "@media print { @page { size: A4 " + orientation + "; margin: 0; } }" }</style>
+      <style>{ "@media print { @page { size: " + paperSize + " " + orientation + "; margin: 0; } }" }</style>
       <div className="export-modal-backdrop" role="presentation">
         <section className="export-modal" role="dialog" aria-modal="true" aria-labelledby={generatedId + "-title"} dir="rtl">
           <header className="export-modal-header">
@@ -204,11 +221,20 @@ function ExportReportModal<Row>({
 
           <div className="export-modal-controls">
             <section className="export-control-section">
-              <div className="export-control-heading">
-                <strong>جهت کاغذ A4</strong>
-                <div className="export-orientation-toggle">
-                  <button type="button" aria-pressed={orientation === "portrait"} className={orientation === "portrait" ? "selected" : ""} onClick={() => setOrientation("portrait")}>عمودی</button>
-                  <button type="button" aria-pressed={orientation === "landscape"} className={orientation === "landscape" ? "selected" : ""} onClick={() => setOrientation("landscape")}>افقی</button>
+              <div className="export-paper-settings">
+                <div className="export-control-row">
+                  <strong>اندازه کاغذ</strong>
+                  <div className="export-orientation-toggle">
+                    <button type="button" aria-pressed={paperSize === "A4"} className={paperSize === "A4" ? "selected" : ""} onClick={() => setPaperSize("A4")}>A4</button>
+                    <button type="button" aria-pressed={paperSize === "A5"} className={paperSize === "A5" ? "selected" : ""} onClick={() => setPaperSize("A5")}>A5</button>
+                  </div>
+                </div>
+                <div className="export-control-row">
+                  <strong>جهت کاغذ</strong>
+                  <div className="export-orientation-toggle">
+                    <button type="button" aria-pressed={orientation === "portrait"} className={orientation === "portrait" ? "selected" : ""} onClick={() => setOrientation("portrait")}>عمودی</button>
+                    <button type="button" aria-pressed={orientation === "landscape"} className={orientation === "landscape" ? "selected" : ""} onClick={() => setOrientation("landscape")}>افقی</button>
+                  </div>
                 </div>
               </div>
             </section>
@@ -263,18 +289,36 @@ function ExportReportModal<Row>({
   );
 }
 
+function ExportTriggerIcon({ type }: { type: "download" | "printer" }) {
+  return type === "printer" ? (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <path d="M7 14h10v7H7zM17 11h.01" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" />
+    </svg>
+  );
+}
+
 export function ExportReportButton<Row>(props: ExportReportButtonProps<Row>) {
   const [isOpen, setIsOpen] = useState(false);
+  const accessibleLabel = props.buttonLabel || "خروجی گزارش";
+  const isIconOnly = props.iconOnly ?? false;
+  const iconType = props.iconType || "download";
   return (
     <>
       <button
         type="button"
-        className="export-report-trigger"
+        className={isIconOnly ? "export-report-trigger export-report-trigger-icon" : "export-report-trigger"}
         onClick={() => setIsOpen(true)}
+        aria-label={isIconOnly ? accessibleLabel : undefined}
+        title={accessibleLabel}
         disabled={props.disabled ?? props.rows.length === 0}
       >
-        <span aria-hidden="true">⇩</span>
-        {props.buttonLabel || "خروجی گزارش"}
+        <ExportTriggerIcon type={iconType} />
+        {!isIconOnly && accessibleLabel}
       </button>
       <ExportReportModal {...props} isOpen={isOpen} onClose={() => setIsOpen(false)} />
     </>

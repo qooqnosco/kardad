@@ -24,11 +24,17 @@
     border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
     break-after: page; page-break-after: always; overflow: hidden !important;
   }
-  body.print-portal-active #app-print-portal .report-print-page[data-orientation="portrait"] {
+  body.print-portal-active #app-print-portal .report-print-page[data-paper-size="A4"][data-orientation="portrait"] {
     width: 210mm !important; height: 297mm !important;
   }
-  body.print-portal-active #app-print-portal .report-print-page[data-orientation="landscape"] {
+  body.print-portal-active #app-print-portal .report-print-page[data-paper-size="A4"][data-orientation="landscape"] {
     width: 297mm !important; height: 210mm !important;
+  }
+  body.print-portal-active #app-print-portal .report-print-page[data-paper-size="A5"][data-orientation="portrait"] {
+    width: 148mm !important; height: 210mm !important; padding: 9mm !important;
+  }
+  body.print-portal-active #app-print-portal .report-print-page[data-paper-size="A5"][data-orientation="landscape"] {
+    width: 210mm !important; height: 148mm !important; padding: 9mm !important;
   }
   body.print-portal-active #app-print-portal .report-print-page:last-child {
     break-after: auto; page-break-after: auto;

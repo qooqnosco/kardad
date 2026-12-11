@@ -104,3 +104,41 @@
 @media (max-width: 720px) {
   .employer-list-heading-actions,.admin-users-heading-actions,.case-list-heading-actions { width: 100%; justify-content: flex-start; }
 }
+
+.export-paper-settings { display: flex; flex-direction: column; gap: 13px; }
+.export-control-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #354b60; font-size: 13px; }
+.export-report-trigger-icon {
+  width: 42px; height: 42px; min-width: 42px; min-height: 42px; padding: 8px;
+  border: 1px solid #b9d6e7; border-radius: 12px; background: linear-gradient(145deg,#eef8ff,#dceefa);
+  color: #17628f; box-shadow: 0 2px 7px #1e6b9020;
+}
+.export-report-trigger-icon:hover:not(:disabled) { background: linear-gradient(145deg,#e1f3ff,#c9e7f8); border-color: #8dbbd5; transform: translateY(-1px); }
+.export-report-trigger-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.report-page-subtitle { margin: -3px 0 9px; color: #405b72; font-size: 12px; font-weight: 800; }
+.employer-icon-action,.employer-import-icon-button {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 38px; height: 38px; padding: 8px; border: 1px solid transparent; border-radius: 10px;
+  background: #fff; cursor: pointer; transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.employer-icon-action svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.employer-icon-action:hover:not(:disabled),.employer-import-icon-button:hover:not(:disabled) { transform: translateY(-1px); }
+.employer-icon-action:focus-visible,.employer-import-icon-button:focus-visible { outline: 2px solid #5b9bc2; outline-offset: 2px; }
+.employer-icon-action:disabled,.employer-import-icon-button:disabled { opacity: .5; cursor: wait; }
+.employer-icon-edit { border-color: #eed8a8; background: #fff8e8; color: #ad741b; }
+.employer-icon-edit:hover:not(:disabled) { border-color: #e6c477; background: #fff0cb; }
+.employer-icon-delete { border-color: #f1c5c5; background: #fff1f1; color: #c43d45; }
+.employer-icon-delete:hover:not(:disabled) { border-color: #e8a0a4; background: #ffe2e3; }
+.employer-import-icon-button { width: 48px; height: 42px; padding: 6px 8px; border-color: #b8dfc8; background: linear-gradient(145deg,#f0fff5,#dff5e8); }
+.employer-import-icon-button:hover:not(:disabled) { border-color: #87c59e; background: #d8f2e2; }
+.employer-import-icon-pair { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.employer-import-icon-pair svg { width: 23px; height: 26px; fill: none; stroke: #18824b; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.employer-import-icon-pair .excel-fold { fill: #17884d; stroke: #17884d; }
+.employer-import-icon-pair .excel-x { stroke: #fff; stroke-width: 2; }
+.employer-import-icon-pair .employer-import-icon { width: 21px; stroke: #16864d; stroke-width: 2; }
+.employer-wage-row-delete { width: 32px; height: 32px; padding: 6px; }
+@media (max-width: 760px) {
+  .export-control-row { flex-wrap: wrap; }
+  .employer-list-heading-actions { gap: 7px; }
+  .employer-icon-action,.employer-import-icon-button { width: 36px; height: 36px; }
+  .employer-import-icon-button { width: 45px; }
+}

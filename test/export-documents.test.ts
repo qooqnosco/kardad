@@ -24,8 +24,11 @@ describe("export document helpers", () => {
       { width: 12, value: (row: typeof rows[number]) => row.id },
       { width: 48, value: (row: typeof rows[number]) => row.description },
     ];
-    const pages = paginateReportRows(rows, columns, "portrait");
+    const pages = paginateReportRows(rows, columns, "portrait", "A4");
     expect(pages.flat().map((row) => row.id)).toEqual(rows.map((row) => row.id));
     expect(pages.every((page) => page.length > 0)).toBe(true);
+    const a5Pages = paginateReportRows(rows, columns, "portrait", "A5");
+    expect(a5Pages.flat().map((row) => row.id)).toEqual(rows.map((row) => row.id));
+    expect(a5Pages.length).toBeGreaterThan(pages.length);
   });
 });

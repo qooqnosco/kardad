@@ -29,18 +29,29 @@ export interface ReportValueColumn<Row> {
   value: (row: Row) => string | number | null | undefined;
 }
 
-/** Estimates wrapped row heights and keeps complete rows together on A4 pages. */
+/** Estimates wrapped row heights and keeps complete rows together on A4 and A5 pages. */
 export function paginateReportRows<Row>(
   rows: readonly Row[],
   columns: readonly ReportValueColumn<Row>[],
   orientation: "portrait" | "landscape",
+  paperSize: "A4" | "A5" = "A4",
 ): Row[][] {
   if (rows.length === 0) return [[]];
-  if (columns.length === 0) return paginateRows(rows, orientation === "portrait" ? 18 : 14);
+  const isA5 = paperSize === "A5";
+  if (columns.length === 0) {
+    const rowsPerPage = isA5
+      ? (orientation === "portrait" ? 10 : 8)
+      : (orientation === "portrait" ? 18 : 14);
+    return paginateRows(rows, rowsPerPage);
+  }
 
-  const pageTableHeight = orientation === "portrait" ? 790 : 520;
+  const pageTableHeight = isA5
+    ? (orientation === "portrait" ? 510 : 300)
+    : (orientation === "portrait" ? 790 : 520);
   const totalColumnWidth = columns.reduce((sum, column) => sum + Math.max(8, column.width || 18), 0);
-  const contentWidth = orientation === "portrait" ? 690 : 1018;
+  const contentWidth = isA5
+    ? (orientation === "portrait" ? 455 : 690)
+    : (orientation === "portrait" ? 690 : 1018);
   const currentPages: Row[][] = [];
   let currentPage: Row[] = [];
   let usedHeight = 0;

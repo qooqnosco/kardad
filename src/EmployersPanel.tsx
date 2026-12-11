@@ -10,6 +10,30 @@ import {
 } from "./employer-workbook";
 import { ExportReportButton, type ExportColumn } from "./ExportReportModal";
 
+function TrashIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3.5 3v7m5-7v7" /></svg>;
+}
+
+function PencilIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m4 16.5-.8 4.3 4.3-.8L19 8.5a2.8 2.8 0 0 0-4-4L4 16.5Z" /><path d="m13.5 6 4.5 4.5" /></svg>;
+}
+
+function ExcelImportIcons() {
+  return (
+    <span className="employer-import-icon-pair" aria-hidden="true">
+      <svg className="employer-excel-icon" viewBox="0 0 26 28" focusable="false">
+        <path d="M9 2h11l4 4v19H9z" />
+        <path d="M20 2v5h4" />
+        <path className="excel-fold" d="M3 8h12v15H3z" />
+        <path className="excel-x" d="m6 12 6 8m0-8-6 8" />
+      </svg>
+      <svg className="employer-import-icon" viewBox="0 0 24 28" focusable="false">
+        <path d="M12 2v15m-6-6 6 6 6-6M3 19v6h18v-6" />
+      </svg>
+    </span>
+  );
+}
+
 type EmployerVersion = {
   id: string;
   version_label: string;
@@ -700,11 +724,19 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             <div className="employer-list-heading-actions">
               {filteredEmployers.length > 0 && <ExportReportButton
                 title="فهرست کارفرمایان" filenameBase="فهرست_کارفرمایان" defaultOrientation="landscape"
-                rows={filteredEmployers} columns={employerExportColumns} buttonLabel="خروجی فهرست"
+                rows={filteredEmployers} columns={employerExportColumns}
+                buttonLabel="خروجی فهرست کارفرمایان" iconOnly iconType="download"
               />}
               {isAdmin && (
-                <button className="primary-button action-import" type="button" onClick={openWorkbookPicker} disabled={isParsing || isImporting}>
-                  ورود دفترچه و جدول مزد از Excel
+                <button
+                  className="employer-import-icon-button"
+                  type="button"
+                  onClick={openWorkbookPicker}
+                  disabled={isParsing || isImporting}
+                  aria-label="ورود دفترچه و جدول مزد از Excel"
+                  title="ورود دفترچه و جدول مزد از Excel"
+                >
+                  <ExcelImportIcons />
                 </button>
               )}
             </div>
@@ -815,13 +847,14 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                   </button>
                   {isAdmin && (
                     <button
-                      className="employer-delete-button action-delete"
+                      className="employer-icon-action employer-icon-delete"
                       type="button"
                       disabled={deletingEmployerId === employer.id}
                       onClick={() => void handleDeleteEmployer(employer)}
                       aria-label={`حذف کارفرما: ${employer.legal_name}`}
+                      title={deletingEmployerId === employer.id ? "در حال حذف..." : "حذف کارفرما"}
                     >
-                      {deletingEmployerId === employer.id ? "در حال حذف..." : "حذف"}
+                      <TrashIcon />
                     </button>
                   )}
                 </div>
@@ -969,7 +1002,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                         <strong>مشخصات کارفرما</strong>
                       </div>
                       {isAdmin && editingEmployerId !== pageEmployer.id && (
-                        <button className="employer-edit-button action-edit" type="button" onClick={() => startEditingEmployer(pageEmployer)}>ویرایش مشخصات</button>
+                        <button
+                          className="employer-icon-action employer-icon-edit"
+                          type="button"
+                          onClick={() => startEditingEmployer(pageEmployer)}
+                          aria-label="ویرایش مشخصات کارفرما"
+                          title="ویرایش مشخصات کارفرما"
+                        >
+                          <PencilIcon />
+                        </button>
                       )}
                     </div>
 
@@ -1053,7 +1094,17 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                               <td><input aria-label="مزد شغل روزانه" value={row.jobWageRial} onChange={e=>updateWageRow(row.localId,"jobWageRial",e.target.value)} inputMode="decimal" required /></td>
                               <td><input aria-label="امتیاز سنوات" value={row.seniorityPoints} onChange={e=>updateWageRow(row.localId,"seniorityPoints",e.target.value)} /></td>
                               <td><input aria-label="مزد مبنای روزانه ردیف" value={row.rowBaseSalaryRial} onChange={e=>updateWageRow(row.localId,"rowBaseSalaryRial",e.target.value)} inputMode="decimal" /></td>
-                              <td><button type="button" className="employer-remove-wage-row action-delete" onClick={()=>setWageDraft(current=>({...current,rows:current.rows.filter(item=>item.localId!==row.localId)}))}>حذف</button></td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="employer-icon-action employer-icon-delete employer-wage-row-delete"
+                                  onClick={()=>setWageDraft(current=>({...current,rows:current.rows.filter(item=>item.localId!==row.localId)}))}
+                                  aria-label={`حذف ردیف گروه ${row.jobGroup}`}
+                                  title="حذف ردیف"
+                                >
+                                  <TrashIcon />
+                                </button>
+                              </td>
                             </tr>)}
                           </tbody></table></div>
                           <div className="employer-wage-editor-footer"><button className="secondary-button action-add-row" type="button" onClick={()=>setWageDraft(current=>({...current,rows:[...current.rows,makeWageRowDraft(current.rows.length+1)]}))}>افزودن ردیف</button><div className="form-actions"><button className="secondary-button action-cancel" type="button" disabled={savingWage} onClick={()=>{setCreatingWage(false);setEditingWageId(null);setWageError("");}}>انصراف</button><button className="primary-button action-save" type="submit" disabled={savingWage||!wageDraft.rows.length}>{savingWage?"در حال ذخیره...":"ذخیره جدول"}</button></div></div>
@@ -1063,7 +1114,9 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                           {versionDetailError&&<div className="form-error inline-error" role="alert">{versionDetailError}</div>}
                           {activeWageDetail && (<><div className="employer-wage-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}</small></div><div className="employer-wage-heading-actions">
                             {activeWageDetail.rows.length > 0 && <ExportReportButton
-                              title={"جدول مزد گروه‌های شغلی سال " + activeWageDetail.version.version_label}
+                              title="جدول مزد گروه‌های شغلی"
+                              companyName={pageEmployer.legal_name}
+                              headerSubtitle={"سال جدول مزد: " + activeWageDetail.version.version_label}
                               filenameBase={"جدول_مزد_" + pageEmployer.legal_name + "_" + activeWageDetail.version.version_label}
                               defaultOrientation="landscape" rows={activeWageDetail.rows}
                               columns={[
@@ -1073,9 +1126,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                                 { key: "seniority_points", label: "امتیاز سنوات", width: 16, value: (row) => row.seniority_points === null ? "—" : new Intl.NumberFormat("fa-IR").format(row.seniority_points) },
                                 { key: "row_base_salary", label: "مزد مبنای روزانه", width: 24, value: (row) => formatRialHundredths(row.row_base_salary_rial_hundredths ?? activeWageDetail.version.base_salary_rial_hundredths) },
                               ]}
-                              buttonLabel="خروجی جدول"
+                              buttonLabel="چاپ و خروجی جدول مزد" iconOnly iconType="printer"
                             />}
-                            {isAdmin&&!editingWageId&&!creatingWage&&<button className="employer-edit-button action-edit" type="button" onClick={()=>beginEditWage(activeWageDetail)}>ویرایش جدول</button>}
+                            {isAdmin&&!editingWageId&&!creatingWage&&<button
+                              className="employer-icon-action employer-icon-edit"
+                              type="button"
+                              onClick={()=>beginEditWage(activeWageDetail)}
+                              aria-label="ویرایش جدول مزد"
+                              title="ویرایش جدول مزد"
+                            ><PencilIcon /></button>}
                           </div></div>
                           {!editingWageId&&!creatingWage&&<><div className="employer-wage-summary"><div><span>ضریب ریالی جدول مزد</span><strong>{formatDecimal(activeWageDetail.version.multiplier_decimal)}</strong></div><div><span>مزد مبنای روزانه</span><strong>{formatRialHundredths(activeWageDetail.version.base_salary_rial_hundredths)} ریال</strong></div><div><span>تعداد گروه‌ها</span><strong>{new Intl.NumberFormat("fa-IR").format(activeWageDetail.rows.length)}</strong></div><div><span>وضعیت بازبینی</span><strong>{activeWageDetail.version.review_status==="VERIFIED"?"تأیید کارشناسی":activeWageDetail.version.review_status==="REJECTED"?"ردشده":"نیازمند بررسی"}</strong></div></div>
                           {activeWageDetail.rows.length>0?<div className="employer-wage-table-scroll"><table className="employer-wage-data-table"><thead><tr><th>گروه</th><th>نرخ پایه سنوات</th><th>مزد شغل روزانه</th><th>امتیاز سنوات</th><th>مزد مبنای روزانه</th></tr></thead><tbody>{activeWageDetail.rows.map(row=><tr key={row.id}><td>{new Intl.NumberFormat("fa-IR").format(row.job_group)}</td><td>{formatRialHundredths(row.base_seniority_rate_hundredths)}</td><td><strong>{formatRialHundredths(row.job_wage_rial_hundredths)}</strong></td><td>{row.seniority_points===null?"—":new Intl.NumberFormat("fa-IR").format(row.seniority_points)}</td><td>{formatRialHundredths(row.row_base_salary_rial_hundredths??activeWageDetail.version.base_salary_rial_hundredths)}</td></tr>)}</tbody></table></div>:<div className="question-empty">برای این نسخه ردیفی ثبت نشده است.</div>}</>}
@@ -1093,7 +1152,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                                         { key: "duties", label: "شرح وظایف", width: 48, value: (job) => job.duties || "ثبت نشده" },
                                         { key: "review_status", label: "وضعیت بررسی", width: 18, value: (job) => job.review_status === "VERIFIED" ? "تأییدشده" : job.review_status === "REJECTED" ? "ردشده" : "نیازمند بررسی" },
                                       ]}
-                                      buttonLabel="خروجی مشاغل"
+                                      buttonLabel="خروجی فهرست مشاغل" iconOnly iconType="download"
                                     />}
                                   </div>
                                   {versionDetails[expandedVersionId].jobs.length > 0 ? (
