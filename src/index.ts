@@ -130,8 +130,8 @@ const employerWageSheetSchema = z.object({
   sheetName: z.string().trim().min(1).max(80),
   title: z.string().trim().min(1).max(500),
   employerNameInSheet: z.string().trim().min(2).max(200).nullable(),
-  versionLabel: z.string().regex(/^\\d{4}$/),
-  effectiveFromJalali: z.string().regex(/^\\d{4}\\/\\d{2}\\/\\d{2}$/),
+  versionLabel: z.string().regex(/^\d{4}$/),
+  effectiveFromJalali: z.string().regex(/^\d{4}\/\d{2}\/\d{2}$/),
   effectiveFrom: z.iso.date(),
   contentSha256: z.string().regex(/^[a-f0-9]{64}$/),
   multiplier: employerWageDecimalSchema.nullable(),
@@ -155,7 +155,7 @@ const employerWageSheetSchema = z.object({
 export const employerImportSchema = z.object({
   employerId: z.string().uuid().optional(),
   employer: employerProfileSchema,
-  originalFilename: z.string().trim().min(1).max(255).regex(/\\.xlsx$/i),
+  originalFilename: z.string().trim().min(1).max(255).regex(/\.xlsx$/i),
   checksumSha256: z.string().regex(/^[a-f0-9]{64}$/),
   confirmEmployerMismatch: z.boolean(),
   sheets: z.array(employerWageSheetSchema).min(1).max(20),
@@ -190,14 +190,14 @@ function normalizeEmployerName(value: string): string {
   return value.normalize("NFKC")
     .replace(/[يى]/g, "ی")
     .replace(/ك/g, "ک")
-    .replace(/[\\u0640\\u200c]/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/[\u0640\u200c]/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase("fa");
 }
 
 function jalaliDateToGregorianIso(value: string): string | null {
-  const match = value.match(/^(\\d{4})\\/(\\d{2})\\/(\\d{2})$/);
+  const match = value.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
