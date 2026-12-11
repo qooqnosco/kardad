@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEmployerImportWorkbookBuffer } from "../src/exportDocuments";
+import { createEmployerImportWorkbookBuffer } from "../src/employer-import-template";
 import { parseEmployerWorkbook } from "../src/employer-workbook";
 
 describe("employer import workbook export", () => {

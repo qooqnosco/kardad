@@ -9,7 +9,8 @@ import {
   type ParsedEmployerSheet,
 } from "./employer-workbook";
 import { ExportReportButton, type ExportColumn } from "./ExportReportModal";
-import { exportEmployerImportWorkbook, type EmployerImportWorkbookSheet } from "./exportDocuments";
+import { createEmployerImportWorkbookBuffer, type EmployerImportWorkbookSheet } from "./employer-import-template";
+import { sanitizeFilenameBase } from "./export-utils";
 
 function TrashIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3.5 3v7m5-7v7" /></svg>;
@@ -588,7 +589,20 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       });
 
       setVersionDetails((current) => ({ ...current, ...detailById }));
-      await exportEmployerImportWorkbook({ employerName: pageEmployer.legal_name, sheets });
+      const bytes = await createEmployerImportWorkbookBuffer({ employerName: pageEmployer.legal_name, sheets });
+      const blob = new Blob(
+        [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
+        { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+      );
+      const downloadUrl = URL.createObjectURL(blob);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = downloadUrl;
+      downloadLink.download = sanitizeFilenameBase("نمونه_دفترچه_مزد_" + pageEmployer.legal_name) + "_" + Date.now() + ".xlsx";
+      downloadLink.rel = "noopener";
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 5000);
       setEmployerWorkbookFeedback("فایل نمونهٔ اکسل با قالب قابل ورود به کارداد ساخته شد.");
     } catch (error) {
       setEmployerWorkbookError(safeUserError(error, "ساخت فایل نمونهٔ اکسل ناموفق بود؛ اطلاعات نسخه‌های کارفرما را بررسی کنید."));
