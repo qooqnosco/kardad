@@ -760,7 +760,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
           ) : employers.length === 0 ? (
             <div className="question-empty">هنوز کارفرمایی ثبت نشده است.</div>
           ) : (
-            {filteredEmployers.length === 0 ? (
+            filteredEmployers.length === 0 ? (
               <div className="question-empty">با این جست‌وجو و فیلترها کارفرمایی پیدا نشد.</div>
             ) : (
             <div className="employer-list">
@@ -808,7 +808,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
               </div>
               ))}
             </div>
-            )}
+            )
           )}
           {!isAdmin && (
             <p className="permission-note">مشاهده اطلاعات کارفرمایان برای شما فعال است؛ ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
@@ -1097,9 +1097,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
               <div>
                 <button className="secondary-button employer-back-button action-back" type="button" onClick={onBack}>بازگشت به فهرست کارفرمایان</button>
                 <h2>کارفرما جدید</h2>
-                <p>مشخصات پایه را دستی ثبت کنید یا دفترچه و جدول مزد را از فایل Excel وارد کنید.</p>
+                <p>مشخصات پایه کارفرما را ثبت کنید.</p>
               </div>
-)}
             </div>
             {employerFeedback && <div className="form-success" role="status">{employerFeedback}</div>}
             {employerError && <div className="form-error inline-error" role="alert">{employerError}</div>}
