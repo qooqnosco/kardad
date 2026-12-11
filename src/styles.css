@@ -63,10 +63,25 @@ button { font: inherit; cursor: pointer; }
 
 .main-area { min-width: 0; flex: 1; }
 .topbar {
+  position: relative;
   height: 72px; padding: 0 38px; background: #fff; border-bottom: 1px solid #e9edf1;
   display: flex; align-items: center; justify-content: space-between;
 }
 .breadcrumb { color: #7d8795; font-size: 14px; }
+.topbar-clock {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #41566b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  pointer-events: none;
+}
 .breadcrumb span { color: #c3c9d1; padding: 0 8px; }
 .topbar-actions { display: flex; align-items: center; gap: 15px; }
 .environment-pill {
@@ -1059,19 +1074,22 @@ button:disabled { cursor: not-allowed; opacity: .6; }
     cursor: default;
   }
   .topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     height: 58px;
     padding: 0 13px;
-    gap: 10px;
+    gap: 8px;
   }
-  .breadcrumb {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 14px;
+  .breadcrumb { display: none; }
+  .topbar-clock {
+    position: static;
+    grid-column: 2;
+    transform: none;
+    justify-self: center;
+    font-size: 10px;
+    letter-spacing: -0.2px;
   }
-  .topbar-actions { gap: 8px; }
+  .topbar-actions { grid-column: 3; gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .nav-group-chevron, .mobile-nav-toggle { transition: none !important; }

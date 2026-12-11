@@ -674,7 +674,28 @@ function CaseList({
   );
 }
 
+function formatHeaderDateTime(value: Date): string {
+  const parts = new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Asia/Tehran",
+  }).formatToParts(value);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}/${part("month")}/${part("day")} - ${part("hour")}:${part("minute")}:${part("second")}`;
+}
+
 function App() {
+  const [headerNow, setHeaderNow] = useState(() => new Date());
+  useEffect(() => {
+    const interval = window.setInterval(() => setHeaderNow(new Date()), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const match = window.location.hash.match(/^#invite=([a-f0-9]{64})$/);
@@ -1326,6 +1347,9 @@ function App() {
             <span>فهرست</span>
           </button>
           <div className="breadcrumb">کارداد <span>/</span> {selectedModule.title}</div>
+          <time className="topbar-clock" dateTime={headerNow.toISOString()} aria-label="تاریخ و ساعت تهران">
+            {formatHeaderDateTime(headerNow)}
+          </time>
           <div className="topbar-actions">
             <div className="topbar-user">
               <div className="user-avatar" aria-hidden="true">{user.displayName.slice(0, 1) || "ک"}</div>
