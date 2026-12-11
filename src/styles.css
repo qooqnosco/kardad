@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn%5Bwght%5D.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   font-family: "Vazirmatn", Tahoma, sans-serif;
   color: #182230;
@@ -1312,4 +1320,14 @@ button:disabled { cursor: not-allowed; opacity: .6; }
     margin-right: 44px;
     margin-top: 3px;
   }
+}
+
+
+/* Keep typography and numeral presentation consistent across the entire application. */
+#root,
+#root *,
+#root *::before,
+#root *::after {
+  font-family: "Vazirmatn", Tahoma, sans-serif !important;
+  font-feature-settings: "ss01" 1, "tnum" 1 !important;
 }
