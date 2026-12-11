@@ -27,6 +27,50 @@ type EmployerRecord = {
   versions: EmployerVersion[];
 };
 
+
+type EmployerWageRowRecord = {
+  id: string;
+  source_row_number: number;
+  job_group: number;
+  base_seniority_rate_hundredths: number | null;
+  job_wage_rial_hundredths: number;
+  seniority_points: number | null;
+  row_multiplier_decimal: string | null;
+  row_base_salary_rial_hundredths: number | null;
+};
+
+type EmployerJobRecord = {
+  id: string;
+  job_code: string | null;
+  job_title: string;
+  job_group: number | null;
+  duties: string | null;
+  source_page: string | null;
+  review_status: string;
+};
+
+type EmployerVersionDetail = {
+  version: {
+    version_id: string;
+    version_label: string;
+    effective_from: string;
+    effective_to: string | null;
+    version_status: string;
+    table_id: string | null;
+    source_sheet_name: string | null;
+    currency_code: string | null;
+    amount_unit: string | null;
+    multiplier_decimal: string | null;
+    base_salary_rial_hundredths: number | null;
+    amount_scale: number | null;
+    review_status: string | null;
+    source_filename: string | null;
+    imported_at: string | null;
+  };
+  rows: EmployerWageRowRecord[];
+  jobs: EmployerJobRecord[];
+};
+
 type EmployerForm = {
   legalName: string;
   nationalId: string;
@@ -54,6 +98,27 @@ function formatEffectiveDate(value: string): string {
   }).format(date);
 }
 
+
+function formatRialHundredths(value: number | null): string {
+  if (value === null || value === undefined) return "—";
+  const negative = value < 0 ? "−" : "";
+  const absolute = Math.abs(value);
+  const whole = Math.floor(absolute / 100);
+  const fraction = absolute % 100;
+  const wholeText = new Intl.NumberFormat("fa-IR").format(whole);
+  if (fraction === 0) return `${negative}${wholeText}`;
+  const fractionText = new Intl.NumberFormat("fa-IR", {
+    minimumIntegerDigits: 2,
+    useGrouping: false,
+  }).format(fraction);
+  return `${negative}${wholeText}٫${fractionText}`;
+}
+
+function formatDecimal(value: string | null): string {
+  if (!value) return "—";
+  return value.replace(/\\./g, "٫").replace(/[0-9]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+}
+
 async function readError(response: Response): Promise<string> {
   let code = "";
   try {
@@ -66,6 +131,7 @@ async function readError(response: Response): Promise<string> {
     UNAUTHENTICATED: "برای ادامه باید وارد سامانه شوید.",
     FORBIDDEN: "فقط مدیر سامانه اجازه ثبت یا ورود اطلاعات کارفرما را دارد.",
     EMPLOYER_NOT_FOUND: "کارفرمای انتخاب‌شده پیدا نشد.",
+    EMPLOYER_VERSION_NOT_FOUND: "نسخه اطلاعات مزد برای این کارفرما پیدا نشد.",
     EMPLOYER_ALREADY_EXISTS: "کارفرمایی با این نام قبلاً ثبت شده است.",
     EMPLOYER_UPDATE_FAILED: "ذخیره تغییرات کارفرما انجام نشد؛ دوباره تلاش کنید.",
     EMPLOYER_NAME_MISMATCH: "عنوان کارفرما در شیت‌ها با نام کارفرمای مقصد متفاوت است؛ تأیید مغایرت لازم است.",
@@ -99,6 +165,10 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
   const [employerFeedback, setEmployerFeedback] = useState("");
   const [employerError, setEmployerError] = useState("");
   const [expandedEmployerId, setExpandedEmployerId] = useState<string | null>(null);
+  const [versionDetails, setVersionDetails] = useState<Record<string, EmployerVersionDetail>>({});
+  const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
+  const [loadingVersionId, setLoadingVersionId] = useState<string | null>(null);
+  const [versionDetailError, setVersionDetailError] = useState("");
   const [editingEmployerId, setEditingEmployerId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<EmployerForm>(emptyEmployerForm);
   const [editStatus, setEditStatus] = useState<"ACTIVE" | "INACTIVE" | "UNDER_REVIEW">("ACTIVE");
@@ -259,11 +329,42 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
+  async function loadVersionDetails(employerId: string, versionId: string, toggle = false) {
+    if (toggle && expandedVersionId === versionId) {
+      setExpandedVersionId(null);
+      setVersionDetailError("");
+      return;
+    }
+    setExpandedVersionId(versionId);
+    setVersionDetailError("");
+    if (versionDetails[versionId]) return;
+
+    setLoadingVersionId(versionId);
+    try {
+      const response = await fetch(`/api/employers/${employerId}/versions/${versionId}`, {
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const body = await response.json() as EmployerVersionDetail;
+      setVersionDetails((current) => ({ ...current, [versionId]: body }));
+    } catch (error) {
+      setVersionDetailError(error instanceof Error ? error.message : "دریافت جدول مزد این نسخه ناموفق بود.");
+    } finally {
+      setLoadingVersionId((current) => current === versionId ? null : current);
+    }
+  }
+
   function showEmployerDetails(employer: EmployerRecord) {
+    const opening = expandedEmployerId !== employer.id;
     setEditingEmployerId(null);
     setEditError("");
     setEditFeedback("");
-    setExpandedEmployerId((current) => current === employer.id ? null : employer.id);
+    setExpandedEmployerId(opening ? employer.id : null);
+    setExpandedVersionId(null);
+    setVersionDetailError("");
+    if (opening && employer.versions.length > 0) {
+      void loadVersionDetails(employer.id, employer.versions[0].id);
+    }
   }
 
   function startEditingEmployer(employer: EmployerRecord) {
@@ -439,40 +540,41 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
           <div className="employer-list">
             {employers.map((employer) => (
               <div className="employer-list-item" key={employer.id}>
-                <article className={`employer-row ${expandedEmployerId === employer.id ? "employer-row-expanded" : ""}`}>
-                  <div className="employer-avatar" aria-hidden="true">ک</div>
-                  <div className="employer-info">
-                    <strong>{employer.legal_name}</strong>
-                    <span>{employer.employer_type || "نوع کارفرما ثبت نشده"} · {employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</span>
-                    <small>
-                      {employer.versions.length
-                        ? `${employer.versions.length} نسخه مزد: ${employer.versions.map((version) => version.version_label).join("، ")}`
-                        : "هنوز نسخه اطلاعات مزد وارد نشده است"}
-                    </small>
-                  </div>
-                  <div className="employer-version-chips">
-                    {employer.versions.slice(0, 4).map((version) => (
-                      <span className={version.status === "APPROVED" ? "version-chip version-approved" : "version-chip"} key={version.id}>
-                        {version.version_label}
-                      </span>
-                    ))}
-                  </div>
+                <div className={`employer-row ${expandedEmployerId === employer.id ? "employer-row-expanded" : ""}`}>
+                  <button
+                    className="employer-row-open"
+                    type="button"
+                    aria-expanded={expandedEmployerId === employer.id}
+                    aria-label={`نمایش پرونده کارفرما: ${employer.legal_name}`}
+                    onClick={() => showEmployerDetails(employer)}
+                  >
+                    <div className="employer-avatar" aria-hidden="true">ک</div>
+                    <div className="employer-info">
+                      <strong>{employer.legal_name}</strong>
+                      <span>{employer.employer_type || "نوع کارفرما ثبت نشده"} · {employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</span>
+                      <small>
+                        {employer.versions.length
+                          ? `${employer.versions.length} نسخه مزد: ${employer.versions.map((version) => version.version_label).join("، ")}`
+                          : "هنوز نسخه اطلاعات مزد وارد نشده است"}
+                      </small>
+                    </div>
+                    <div className="employer-version-chips">
+                      {employer.versions.slice(0, 4).map((version) => (
+                        <span className={version.status === "APPROVED" ? "version-chip version-approved" : "version-chip"} key={version.id}>
+                          {version.version_label}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="employer-row-chevron" aria-hidden="true">{expandedEmployerId === employer.id ? "⌃" : "⌄"}</span>
+                  </button>
                   <div className="employer-row-actions">
-                    <button
-                      className="employer-view-button"
-                      type="button"
-                      aria-expanded={expandedEmployerId === employer.id}
-                      onClick={() => showEmployerDetails(employer)}
-                    >
-                      {expandedEmployerId === employer.id ? "بستن جزئیات" : "مشاهده"}
-                    </button>
                     {isAdmin && (
                       <button className="employer-edit-button" type="button" onClick={() => startEditingEmployer(employer)}>
                         ویرایش
                       </button>
                     )}
                   </div>
-                </article>
+                </div>
 
                 {expandedEmployerId === employer.id && (
                   <section className="employer-detail-panel" aria-label={`جزئیات ${employer.legal_name}`}>
@@ -544,16 +646,123 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
                           ) : (
                             <div className="employer-version-table">
                               {employer.versions.map((version) => (
-                                <div className="employer-version-row" key={version.id}>
+                                <button
+                                  className={`employer-version-row employer-version-select ${expandedVersionId === version.id ? "employer-version-selected" : ""}`}
+                                  type="button"
+                                  key={version.id}
+                                  aria-expanded={expandedVersionId === version.id}
+                                  onClick={() => void loadVersionDetails(employer.id, version.id, true)}
+                                >
                                   <strong>نسخه {version.version_label}</strong>
                                   <span>از {formatEffectiveDate(version.effective_from)}</span>
-                                  <span>{version.row_count} ردیف گروه شغلی</span>
+                                  <span>{version.row_count} ردیف گروه</span>
+                                  <span>ضریب: {formatDecimal(version.multiplier_decimal)}</span>
                                   <span>{version.status === "APPROVED" ? "تأییدشده" : version.status === "RETIRED" ? "بایگانی‌شده" : version.status === "UNDER_REVIEW" ? "در حال بررسی" : "پیش‌نویس"}</span>
-                                </div>
+                                  <span className="employer-version-open-label">{expandedVersionId === version.id ? "بستن جدول" : "نمایش جدول"}</span>
+                                </button>
                               ))}
                             </div>
                           )}
                         </div>
+
+                        {expandedVersionId && employer.versions.some((version) => version.id === expandedVersionId) && (
+                          <div className="employer-version-detail">
+                            {loadingVersionId === expandedVersionId && (
+                              <div className="inline-loading">در حال دریافت جدول مزد و اطلاعات شغلی این نسخه...</div>
+                            )}
+                            {versionDetailError && (
+                              <div className="form-error inline-error" role="alert">{versionDetailError}</div>
+                            )}
+                            {versionDetails[expandedVersionId] && (
+                              <>
+                                <div className="employer-wage-heading">
+                                  <div>
+                                    <strong>جدول مزد گروه‌های شغلی · نسخه {versionDetails[expandedVersionId].version.version_label}</strong>
+                                    <small>
+                                      تاریخ اجرا: {formatEffectiveDate(versionDetails[expandedVersionId].version.effective_from)}
+                                      {versionDetails[expandedVersionId].version.source_sheet_name ? ` · شیت: ${versionDetails[expandedVersionId].version.source_sheet_name}` : ""}
+                                      {versionDetails[expandedVersionId].version.source_filename ? ` · فایل: ${versionDetails[expandedVersionId].version.source_filename}` : ""}
+                                    </small>
+                                  </div>
+                                  <span className="employer-unit-note">ارقام ریال در روز</span>
+                                </div>
+
+                                <div className="employer-wage-summary">
+                                  <div><span>ضریب ریالی جدول مزد</span><strong>{formatDecimal(versionDetails[expandedVersionId].version.multiplier_decimal)}</strong></div>
+                                  <div><span>مزد مبنای روزانه</span><strong>{formatRialHundredths(versionDetails[expandedVersionId].version.base_salary_rial_hundredths)} ریال</strong></div>
+                                  <div><span>تعداد گروه‌های ثبت‌شده</span><strong>{new Intl.NumberFormat("fa-IR").format(versionDetails[expandedVersionId].rows.length)}</strong></div>
+                                  <div><span>وضعیت بازبینی اطلاعات مزد</span><strong>{versionDetails[expandedVersionId].version.review_status === "VERIFIED" ? "تأیید کارشناسی" : versionDetails[expandedVersionId].version.review_status === "REJECTED" ? "ردشده" : "نیازمند بررسی"}</strong></div>
+                                </div>
+
+                                {versionDetails[expandedVersionId].rows.length > 0 ? (
+                                  <div className="employer-wage-table-scroll">
+                                    <table className="employer-wage-data-table">
+                                      <thead>
+                                        <tr>
+                                          <th>گروه</th>
+                                          <th>نرخ پایه سنوات روزانه</th>
+                                          <th>مزد شغل روزانه</th>
+                                          <th>امتیاز ثبت‌شده</th>
+                                          <th>ضریب ردیف</th>
+                                          <th>مزد مبنای روزانه</th>
+                                          <th>ردیف فایل</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {versionDetails[expandedVersionId].rows.map((row) => (
+                                          <tr key={row.id}>
+                                            <td>{new Intl.NumberFormat("fa-IR").format(row.job_group)}</td>
+                                            <td>{formatRialHundredths(row.base_seniority_rate_hundredths)}</td>
+                                            <td><strong>{formatRialHundredths(row.job_wage_rial_hundredths)}</strong></td>
+                                            <td>{row.seniority_points === null ? "—" : new Intl.NumberFormat("fa-IR").format(row.seniority_points)}</td>
+                                            <td>{formatDecimal(row.row_multiplier_decimal || versionDetails[expandedVersionId].version.multiplier_decimal)}</td>
+                                            <td>{formatRialHundredths(row.row_base_salary_rial_hundredths ?? versionDetails[expandedVersionId].version.base_salary_rial_hundredths)}</td>
+                                            <td>{new Intl.NumberFormat("fa-IR").format(row.source_row_number)}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : (
+                                  <div className="question-empty">برای این نسخه، ردیف جدول مزد ثبت نشده است.</div>
+                                )}
+
+                                <div className="employer-job-catalog">
+                                  <div className="employer-wage-heading">
+                                    <div><strong>فهرست عناوین شغلی و شرح وظایف</strong><small>این اطلاعات جدا از جدول مزد گروه‌ها نگهداری می‌شود.</small></div>
+                                  </div>
+                                  {versionDetails[expandedVersionId].jobs.length > 0 ? (
+                                    <div className="employer-wage-table-scroll">
+                                      <table className="employer-wage-data-table">
+                                        <thead><tr><th>کد شغل</th><th>عنوان شغل</th><th>گروه</th><th>شرح وظایف</th><th>وضعیت بررسی</th></tr></thead>
+                                        <tbody>
+                                          {versionDetails[expandedVersionId].jobs.map((job) => (
+                                            <tr key={job.id}>
+                                              <td>{job.job_code || "—"}</td>
+                                              <td><strong>{job.job_title}</strong></td>
+                                              <td>{job.job_group === null ? "—" : new Intl.NumberFormat("fa-IR").format(job.job_group)}</td>
+                                              <td className="employer-duties-cell">{job.duties || "ثبت نشده"}</td>
+                                              <td>{job.review_status === "VERIFIED" ? "تأییدشده" : job.review_status === "REJECTED" ? "ردشده" : "نیازمند بررسی"}</td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  ) : (
+                                    <p className="employer-catalog-empty">
+                                      برای این نسخه هنوز عنوان شغل و شرح وظایف وارد نشده است. فایل اکسل فعلی فقط جدول مزد گروه‌ها را دارد؛ برای تکمیل این بخش باید دفترچه یا فهرست مشاغل کارفرما جداگانه دریافت و وارد شود.
+                                    </p>
+                                  )}
+                                  <p className="employer-review-note">
+                                    {versionDetails[expandedVersionId].version.review_status === "VERIFIED"
+                                      ? "جدول مزد توسط کارشناس تأیید شده است."
+                                      : "این داده‌ها هنوز تأیید کارشناسی نشده‌اند و پیش از استفاده در محاسبات نهایی باید بازبینی شوند."}
+                                  </p>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </>
                     )}
                   </section>

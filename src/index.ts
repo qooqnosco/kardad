@@ -1465,6 +1465,97 @@ app.get("/api/employers", async (c) => {
   });
 });
 
+
+app.get("/api/employers/:employerId/versions/:versionId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const employerId = c.req.param("employerId");
+  const versionId = c.req.param("versionId");
+  const version = await c.env.DB.prepare(
+    `SELECT hv.id AS version_id, hv.version_label, hv.effective_from, hv.effective_to,
+            hv.status AS version_status, wt.id AS table_id, wt.source_sheet_name,
+            wt.currency_code, wt.amount_unit, wt.multiplier_decimal,
+            wt.base_salary_rial_hundredths, wt.amount_scale, wt.review_status,
+            imports.original_filename AS source_filename, imports.imported_at
+     FROM employer_job_catalogs catalog
+     INNER JOIN handbook_versions hv ON hv.catalog_id = catalog.id
+     LEFT JOIN employer_wage_tables wt ON wt.handbook_version_id = hv.id
+     LEFT JOIN employer_handbook_imports imports ON imports.id = wt.import_id
+     WHERE catalog.employer_id = ? AND hv.id = ?
+     LIMIT 1`,
+  ).bind(employerId, versionId).first<{
+    version_id: string;
+    version_label: string;
+    effective_from: string;
+    effective_to: string | null;
+    version_status: string;
+    table_id: string | null;
+    source_sheet_name: string | null;
+    currency_code: string | null;
+    amount_unit: string | null;
+    multiplier_decimal: string | null;
+    base_salary_rial_hundredths: number | null;
+    amount_scale: number | null;
+    review_status: string | null;
+    source_filename: string | null;
+    imported_at: string | null;
+  }>();
+
+  if (!version) return c.json({ error: "EMPLOYER_VERSION_NOT_FOUND" }, 404);
+
+  const [rowResult, jobResult] = await Promise.all([
+    version.table_id
+      ? c.env.DB.prepare(
+          `SELECT id, source_row_number, job_group, base_seniority_rate_hundredths,
+                  job_wage_rial_hundredths, seniority_points, row_multiplier_decimal,
+                  row_base_salary_rial_hundredths
+           FROM employer_wage_table_rows
+           WHERE wage_table_id = ?
+           ORDER BY job_group ASC`,
+        ).bind(version.table_id).all<{
+          id: string;
+          source_row_number: number;
+          job_group: number;
+          base_seniority_rate_hundredths: number | null;
+          job_wage_rial_hundredths: number;
+          seniority_points: number | null;
+          row_multiplier_decimal: string | null;
+          row_base_salary_rial_hundredths: number | null;
+        }>()
+      : Promise.resolve({ results: [] as {
+          id: string;
+          source_row_number: number;
+          job_group: number;
+          base_seniority_rate_hundredths: number | null;
+          job_wage_rial_hundredths: number;
+          seniority_points: number | null;
+          row_multiplier_decimal: string | null;
+          row_base_salary_rial_hundredths: number | null;
+        }[] }),
+    c.env.DB.prepare(
+      `SELECT id, job_code, job_title, job_group, duties, source_page, review_status
+       FROM handbook_jobs
+       WHERE handbook_version_id = ?
+       ORDER BY job_group ASC, job_title COLLATE NOCASE ASC`,
+    ).bind(versionId).all<{
+      id: string;
+      job_code: string | null;
+      job_title: string;
+      job_group: number | null;
+      duties: string | null;
+      source_page: string | null;
+      review_status: string;
+    }>(),
+  ]);
+
+  return c.json({
+    version,
+    rows: rowResult.results ?? [],
+    jobs: jobResult.results ?? [],
+  });
+});
+
 app.post("/api/employers", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
