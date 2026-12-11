@@ -723,7 +723,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             </div>
             <div className="employer-list-heading-actions">
               {filteredEmployers.length > 0 && <ExportReportButton
-                title="فهرست کارفرمایان" filenameBase="فهرست_کارفرمایان" defaultOrientation="portrait" defaultPaperSize="A4"
+                title="فهرست کارفرمایان" filenameBase="فهرست_کارفرمایان"
                 rows={filteredEmployers} columns={employerExportColumns}
                 buttonLabel="خروجی فهرست کارفرمایان" iconOnly iconType="download"
               />}
@@ -1125,7 +1125,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                               ]}
                               filenameBase={"جدول_مزد_" + pageEmployer.legal_name + "_" + activeWageDetail.version.version_label}
                               maxRowsPerPage={20} largeCenteredTable
-                              defaultOrientation="portrait" defaultPaperSize="A4" rows={activeWageDetail.rows}
+                              rows={activeWageDetail.rows}
                               columns={[
                                 { key: "job_group", label: "گروه", width: 12, value: (row) => new Intl.NumberFormat("fa-IR").format(row.job_group) },
                                 { key: "base_seniority", label: "نرخ پایه سنوات", width: 22, value: (row) => formatRialHundredths(row.base_seniority_rate_hundredths) },
@@ -1154,7 +1154,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                                       companyName={pageEmployer.legal_name}
                                       headerSubtitle={"سال جدول مزد: " + activeWageDetail.version.version_label}
                                       multiplier={formatDecimal(activeWageDetail.version.multiplier_decimal)}
-                                      defaultOrientation="portrait" defaultPaperSize="A4" rows={versionDetails[expandedVersionId].jobs}
+                                      rows={versionDetails[expandedVersionId].jobs}
                                       columns={[
                                         { key: "job_code", label: "کد شغل", width: 16, value: (job) => job.job_code || "—" },
                                         { key: "job_title", label: "عنوان شغل", width: 28, value: (job) => job.job_title },

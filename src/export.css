@@ -26,16 +26,11 @@
   width: 38px; height: 38px; flex: 0 0 auto; border: 1px solid #d7e0e7; border-radius: 9px;
   background: #fff; color: #5b6d7d; font: inherit; font-size: 25px; line-height: 1; cursor: pointer;
 }
-.export-modal-controls { display: grid; grid-template-columns: minmax(180px, .7fr) minmax(0, 2fr); gap: 14px; padding: 15px 20px 10px; }
+.export-modal-controls { padding: 15px 20px 10px; }
 .export-control-section { min-width: 0; padding: 13px; border: 1px solid #e0e7ed; border-radius: 11px; background: #fff; }
 .export-control-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #354b60; font-size: 13px; }
 .export-control-heading > span { color: #718295; font-size: 12px; }
-.export-orientation-toggle { display: inline-flex; padding: 3px; border: 1px solid #d9e3ea; border-radius: 8px; background: #f8fafc; }
-.export-orientation-toggle button {
-  min-width: 58px; padding: 6px 9px; border: 0; border-radius: 6px; background: transparent;
-  color: #647587; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
-}
-.export-orientation-toggle button.selected { background: #245b83; color: #fff; }
+
 .export-column-actions { display: flex; gap: 8px; margin: 10px 0; }
 .export-column-actions button {
   padding: 4px 9px; border: 1px solid #dce5ec; border-radius: 7px; background: #f6f9fb;
@@ -97,7 +92,7 @@
 @media (max-width: 760px) {
   .export-modal-backdrop { align-items: flex-start; padding: 7px; }
   .export-modal { max-height: calc(100vh - 14px); border-radius: 11px; }
-  .export-modal-controls { grid-template-columns: 1fr; padding: 10px; }
+  .export-modal-controls { padding: 10px; }
   .export-column-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 116px; }
   .export-modal-header { padding: 13px; }
   .export-modal-header h2 { font-size: 14px; }
@@ -115,7 +110,6 @@
   .employer-list-heading-actions,.admin-users-heading-actions,.case-list-heading-actions { width: 100%; justify-content: flex-start; }
 }
 
-.export-paper-settings { display: flex; flex-direction: column; gap: 13px; }
 .export-control-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #354b60; font-size: 13px; }
 .export-report-trigger-icon {
   width: 42px; height: 42px; min-width: 42px; min-height: 42px; padding: 8px;

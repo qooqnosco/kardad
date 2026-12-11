@@ -29,8 +29,6 @@ interface ExportReportButtonProps<Row> {
   multiplier?: string | null;
   maxRowsPerPage?: number;
   largeCenteredTable?: boolean;
-  defaultOrientation?: PageOrientation;
-  defaultPaperSize?: PaperSize;
   buttonLabel?: string;
   iconOnly?: boolean;
   iconType?: "download" | "printer";
@@ -71,11 +69,7 @@ function ExportReportModal<Row>({
   multiplier = null,
   maxRowsPerPage,
   largeCenteredTable = false,
-  defaultOrientation = "portrait",
-  defaultPaperSize = "A4",
 }: ExportReportModalProps<Row>) {
-  const [orientation, setOrientation] = useState<PageOrientation>(defaultOrientation);
-  const [paperSize, setPaperSize] = useState<PaperSize>(defaultPaperSize);
   const [selectedKeys, setSelectedKeys] = useState<string[]>(() => columns.map((column) => column.key));
   const [isCreatingExcel, setIsCreatingExcel] = useState(false);
   const [isCreatingPdf, setIsCreatingPdf] = useState(false);
@@ -86,8 +80,6 @@ function ExportReportModal<Row>({
 
   useEffect(() => {
     if (!isOpen) return;
-    setOrientation(defaultOrientation);
-    setPaperSize(defaultPaperSize);
     setSelectedKeys(columns.map((column) => column.key));
     setError("");
     setPortalContainer(getPrintPortal());
@@ -95,25 +87,21 @@ function ExportReportModal<Row>({
     return () => {
       document.body.classList.remove("print-portal-active");
     };
-  }, [isOpen, defaultOrientation, defaultPaperSize]);
+  }, [isOpen]);
 
   const visibleColumns = useMemo(
     () => columns.filter((column) => selectedKeys.includes(column.key)),
     [columns, selectedKeys],
   );
   const pageRows = useMemo(
-    () => paginateReportRows(rows, visibleColumns, orientation, paperSize, {
+    () => paginateReportRows(rows, visibleColumns, "portrait", "A4", {
       maxRowsPerPage,
       fontSize: largeCenteredTable ? 14 : 10,
     }),
-    [rows, visibleColumns, orientation, paperSize, maxRowsPerPage, largeCenteredTable],
+    [rows, visibleColumns, maxRowsPerPage, largeCenteredTable],
   );
-  const pageWidth = paperSize === "A5"
-    ? (orientation === "portrait" ? 559 : 794)
-    : (orientation === "portrait" ? 794 : 1123);
-  const pageHeight = paperSize === "A5"
-    ? (orientation === "portrait" ? 794 : 559)
-    : (orientation === "portrait" ? 1123 : 794);
+  const pageWidth = 794;
+  const pageHeight = 1123;
 
   function toggleColumn(key: string) {
     setSelectedKeys((current) =>
@@ -135,10 +123,10 @@ function ExportReportModal<Row>({
         multiplier,
         maxRowsPerPage,
         largeCenteredTable,
-        paperSize,
+        paperSize: "A4",
         filenameBase: filenameBase || title,
         sheetName: title,
-        orientation,
+        orientation: "portrait",
         headers: visibleColumns.map((column) => column.label),
         columnWidths: visibleColumns.map((column) => column.width || 18),
         rows: rows.map((row) => visibleColumns.map((column) => column.value(row))),
@@ -159,7 +147,7 @@ function ExportReportModal<Row>({
     setIsCreatingPdf(true);
     setError("");
     try {
-      await downloadPagesAsPdf(pageElements, filenameBase || title, orientation, paperSize);
+      await downloadPagesAsPdf(pageElements, filenameBase || title, "portrait", "A4");
     } catch {
       setError("ساخت PDF انجام نشد. چاپ مستقیم همچنان در دسترس است.");
     } finally {
@@ -173,8 +161,8 @@ function ExportReportModal<Row>({
     <article
       className={largeCenteredTable ? "report-print-page report-print-page-large-centered" : "report-print-page"}
       data-report-page="true"
-      data-orientation={orientation}
-      data-paper-size={paperSize}
+      data-orientation="portrait"
+      data-paper-size="A4"
       key={"page-" + pageIndex}
       style={{ width: pageWidth + "px", height: pageHeight + "px" }}
       dir="rtl"
@@ -232,7 +220,7 @@ function ExportReportModal<Row>({
 
   return (
     <>
-      <style>{ "@media print { @page { size: " + paperSize + " " + orientation + "; margin: 0; } }" }</style>
+      <style>{"@media print { @page { size: A4 portrait; margin: 0; } }"}</style>
       <div className="export-modal-backdrop" role="presentation">
         <section className="export-modal" role="dialog" aria-modal="true" aria-labelledby={generatedId + "-title"} dir="rtl">
           <header className="export-modal-header">
@@ -244,26 +232,7 @@ function ExportReportModal<Row>({
           </header>
 
           <div className="export-modal-controls">
-            <section className="export-control-section">
-              <div className="export-paper-settings">
-                <div className="export-control-row">
-                  <strong>اندازه کاغذ</strong>
-                  <div className="export-orientation-toggle">
-                    <button type="button" aria-pressed={paperSize === "A4"} className={paperSize === "A4" ? "selected" : ""} onClick={() => setPaperSize("A4")}>A4</button>
-                    <button type="button" aria-pressed={paperSize === "A5"} className={paperSize === "A5" ? "selected" : ""} onClick={() => setPaperSize("A5")}>A5</button>
-                  </div>
-                </div>
-                <div className="export-control-row">
-                  <strong>جهت کاغذ</strong>
-                  <div className="export-orientation-toggle">
-                    <button type="button" aria-pressed={orientation === "portrait"} className={orientation === "portrait" ? "selected" : ""} onClick={() => setOrientation("portrait")}>عمودی</button>
-                    <button type="button" aria-pressed={orientation === "landscape"} className={orientation === "landscape" ? "selected" : ""} onClick={() => setOrientation("landscape")}>افقی</button>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="export-control-section">
+<section className="export-control-section">
               <div className="export-control-heading">
                 <strong>ستون‌های خروجی</strong>
                 <span>{new Intl.NumberFormat("fa-IR").format(visibleColumns.length)} از {new Intl.NumberFormat("fa-IR").format(columns.length)} ستون</span>
