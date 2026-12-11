@@ -628,19 +628,19 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
           <div>
             <h2>دعوت‌های فعال</h2>
             <p>پیوندهای استفاده‌نشده که هنوز منقضی نشده‌اند</p>
-            {invitations.length > 0 && <ExportReportButton
-              title="دعوت‌های فعال سامانه" filenameBase="دعوت‌های_فعال" defaultOrientation="landscape"
-              rows={invitations}
-              columns={[
-                { key: "display_name", label: "نام دعوت‌شونده", width: 24, value: (item) => item.display_name },
-                { key: "role", label: "نقش", width: 16, value: (item) => item.role_code === "EXPERT" ? "کارشناس" : "بازبین" },
-                { key: "email", label: "رایانامه", width: 28, value: (item) => item.email || "—" },
-                { key: "mobile", label: "شماره همراه", width: 18, value: (item) => item.mobile || "—" },
-                { key: "expires_at", label: "زمان انقضا", width: 20, value: (item) => formatDate(item.expires_at) },
-                { key: "invited_by", label: "دعوت‌کننده", width: 22, value: (item) => item.invited_by_name },
-              ]}
-            />}
           </div>
+          {invitations.length > 0 && <ExportReportButton
+            title="دعوت‌های فعال سامانه" filenameBase="دعوت‌های_فعال" defaultOrientation="landscape"
+            rows={invitations}
+            columns={[
+              { key: "display_name", label: "نام دعوت‌شونده", width: 24, value: (item) => item.display_name },
+              { key: "role", label: "نقش", width: 16, value: (item) => item.role_code === "EXPERT" ? "کارشناس" : "بازبین" },
+              { key: "email", label: "رایانامه", width: 28, value: (item) => item.email || "—" },
+              { key: "mobile", label: "شماره همراه", width: 18, value: (item) => item.mobile || "—" },
+              { key: "expires_at", label: "زمان انقضا", width: 20, value: (item) => formatDate(item.expires_at) },
+              { key: "invited_by", label: "دعوت‌کننده", width: 22, value: (item) => item.invited_by_name },
+            ]}
+          />}
         </div>
         {invitations.length === 0 ? (
           <div className="question-empty">دعوت فعالی وجود ندارد.</div>
