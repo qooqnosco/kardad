@@ -43,12 +43,32 @@ export function normalizeDigits(value: string): string {
 
 export function normalizeEmployerName(value: string): string {
   return value.normalize("NFKC")
+    .replace(/[\u064b-\u065f\u0670]/g, "")
     .replace(/[يى]/g, "ی")
     .replace(/ك/g, "ک")
-    .replace(/[\u0640\u200c]/g, " ")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/[\u0640\u200b\u200d\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+    .replace(/\u200c/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase("fa");
+}
+
+/**
+ * A trailing "(n)" is commonly added by the operating system when a file is
+ * downloaded more than once. Ignore that marker only for duplicate matching;
+ * keep the original display/legal name unchanged.
+ */
+export function normalizeEmployerNameForDuplicateDetection(value: string): string {
+  return normalizeEmployerName(value)
+    .replace(/\s*\(\s*\d+\s*\)$/u, "")
+    .trim();
+}
+
+function employerNameFromFilename(filename: string): { name: string; hadCopySuffix: boolean } {
+  const stem = normalizeDigits(filename.replace(/\.xlsx$/i, "").replace(/[_-]+/g, " ").trim());
+  const name = stem.replace(/\s*\(\s*\d+\s*\)$/u, "").trim();
+  return { name: name || stem, hadCopySuffix: name !== stem };
 }
 
 function cellText(value: unknown): string {
@@ -355,11 +375,16 @@ export async function parseEmployerWorkbook(
   const checksumSha256 = Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+  const filenameName = employerNameFromFilename(originalFilename);
+
+  if (!latest.employerNameInSheet && filenameName.hadCopySuffix) {
+    warnings.push("پسوند شماره‌دار فایل (مانند «(1)») به‌عنوان نام کارفرما در نظر گرفته نشد؛ برای جلوگیری از ثبت کارفرمای تکراری، نام پایه فایل پیشنهاد شده است.");
+  }
 
   return {
     originalFilename,
     checksumSha256,
-    suggestedEmployerName: latest.employerNameInSheet ?? originalFilename.replace(/\.xlsx$/i, "").replace(/[_-]+/g, " ").trim(),
+    suggestedEmployerName: latest.employerNameInSheet ?? filenameName.name,
     sheets,
     warnings,
   };

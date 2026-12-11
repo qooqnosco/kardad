@@ -3,6 +3,7 @@ import {
   jalaliDateToIso,
   normalizeDigits,
   normalizeEmployerName,
+  normalizeEmployerNameForDuplicateDetection,
   parseEmployerWorkbook,
   type ParsedEmployerWorkbook,
   type ParsedEmployerSheet,
@@ -271,14 +272,14 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     try {
       const parsed = await parseEmployerWorkbook(await file.arrayBuffer(), file.name);
       setParsedFile(parsed);
-      const suggestedName = normalizeEmployerName(parsed.suggestedEmployerName);
+      const suggestedName = normalizeEmployerNameForDuplicateDetection(parsed.suggestedEmployerName);
       const matchedSheets = parsed.sheets.filter((sheet) =>
         sheet.employerNameInSheet &&
         normalizeEmployerName(sheet.employerNameInSheet) === suggestedName,
       );
       setIncludedSheets((matchedSheets.length ? matchedSheets : parsed.sheets).map((sheet) => sheet.sheetName));
       const existing = employers.find((item) =>
-        normalizeEmployerName(item.legal_name) === normalizeEmployerName(parsed.suggestedEmployerName),
+        normalizeEmployerNameForDuplicateDetection(item.legal_name) === suggestedName,
       );
       setTargetEmployerId(existing?.id ?? "");
       setTargetEmployer({
@@ -321,7 +322,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     setTargetEmployer((current) => ({ ...current, legalName: value }));
     setConfirmMismatch(false);
     const match = employers.find((employer) =>
-      normalizeEmployerName(employer.legal_name) === normalizeEmployerName(value),
+      normalizeEmployerNameForDuplicateDetection(employer.legal_name) === normalizeEmployerNameForDuplicateDetection(value),
     );
     setTargetEmployerId(match?.id ?? "");
   }

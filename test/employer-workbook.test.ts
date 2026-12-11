@@ -1,8 +1,48 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
-import { jalaliDateToIso, parseEmployerWorkbook } from "../src/employer-workbook";
+import {
+  jalaliDateToIso,
+  normalizeEmployerName,
+  normalizeEmployerNameForDuplicateDetection,
+  parseEmployerWorkbook,
+} from "../src/employer-workbook";
 
 describe("employer wage workbook import", () => {
+  it("normalizes Arabic/Persian spelling variants and invisible formatting", () => {
+    expect(normalizeEmployerName("قرارگاه خاتم الانبياء")).toBe(
+      normalizeEmployerName("قرارگاه خاتم الانبیاء"),
+    );
+    expect(normalizeEmployerName("مُؤَسَّسهٔ كيان")).toBe(
+      normalizeEmployerName("موسسه کیان"),
+    );
+    expect(normalizeEmployerName("شرکت\u200cهای نمونه")).toBe(
+      normalizeEmployerName("شرکت های نمونه"),
+    );
+  });
+
+  it("treats a numbered duplicate filename suffix as a copy marker for matching", () => {
+    expect(normalizeEmployerNameForDuplicateDetection("قرارگاه خاتم الانبياء (1)")).toBe(
+      normalizeEmployerNameForDuplicateDetection("قرارگاه خاتم الانبیاء"),
+    );
+  });
+
+  it("removes an operating-system copy suffix from the filename fallback", async () => {
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ["جدول مزد کارکنان"],
+      ["قابل اجرا از 1404/01/01"],
+      ["ضریب ریالی جدول مزد : 123"],
+      [null, "نرخ پایه (سنوات)", "مزد شغل", "گروه"],
+      [null, 100, 1000, 1],
+    ]);
+    XLSX.utils.book_append_sheet(workbook, sheet, "1404");
+    const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const parsed = await parseEmployerWorkbook(buffer, "قرارگاه_خاتم_الانبياء (1).xlsx");
+
+    expect(parsed.suggestedEmployerName).toBe("قرارگاه خاتم الانبياء");
+    expect(parsed.warnings.some((warning) => warning.includes("پسوند شماره‌دار"))).toBe(true);
+  });
+
   it("converts Jalali effective dates to Gregorian ISO dates", () => {
     expect(jalaliDateToIso("1402/01/01")).toBe("2023-03-21");
     expect(jalaliDateToIso("1404/01/01")).toBe("2025-03-21");

@@ -2,6 +2,10 @@ import { Hono } from "hono";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { z } from "zod";
 import {
+  normalizeEmployerName,
+  normalizeEmployerNameForDuplicateDetection,
+} from "./employer-workbook";
+import {
   checkLoginLimit,
   clearLoginFailures,
   createSession,
@@ -209,16 +213,6 @@ export const employerManualWageVersionSchema = z.object({
     groups.add(row.jobGroup);
   }
 });
-
-function normalizeEmployerName(value: string): string {
-  return value.normalize("NFKC")
-    .replace(/[يى]/g, "ی")
-    .replace(/ك/g, "ک")
-    .replace(/[\u0640\u200c]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLocaleLowerCase("fa");
-}
 
 function jalaliDateToGregorianIso(value: string): string | null {
   const match = value.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
@@ -1893,8 +1887,9 @@ app.post("/api/employers", async (c) => {
   const existingEmployers = await c.env.DB.prepare(
     "SELECT id, legal_name FROM employers",
   ).all<{ id: string; legal_name: string }>();
+  const duplicateKey = normalizeEmployerNameForDuplicateDetection(input.legalName);
   const existing = (existingEmployers.results ?? []).find((item) =>
-    normalizeEmployerName(item.legal_name) === normalizeEmployerName(input.legalName),
+    normalizeEmployerNameForDuplicateDetection(item.legal_name) === duplicateKey,
   );
   if (existing) return c.json({ error: "EMPLOYER_ALREADY_EXISTS" }, 409);
 
@@ -1949,8 +1944,9 @@ app.patch("/api/employers/:employerId", async (c) => {
   const existingEmployers = await c.env.DB.prepare(
     "SELECT id, legal_name FROM employers WHERE id <> ?",
   ).bind(employerId).all<{ id: string; legal_name: string }>();
+  const duplicateKey = normalizeEmployerNameForDuplicateDetection(input.legalName);
   const duplicate = (existingEmployers.results ?? []).find((item) =>
-    normalizeEmployerName(item.legal_name) === normalizeEmployerName(input.legalName),
+    normalizeEmployerNameForDuplicateDetection(item.legal_name) === duplicateKey,
   );
   if (duplicate) return c.json({ error: "EMPLOYER_ALREADY_EXISTS" }, 409);
 
@@ -1992,10 +1988,10 @@ app.post("/api/employers/import", async (c) => {
   if (!parsed.success) return c.json({ error: "INVALID_IMPORT" }, 422);
   const input = parsed.data;
 
-  const targetName = normalizeEmployerName(input.employer.legalName);
+  const targetName = normalizeEmployerNameForDuplicateDetection(input.employer.legalName);
   const hasNameMismatch = input.sheets.some((sheet) =>
     !sheet.employerNameInSheet ||
-    normalizeEmployerName(sheet.employerNameInSheet) !== targetName,
+    normalizeEmployerNameForDuplicateDetection(sheet.employerNameInSheet) !== targetName,
   );
   if (hasNameMismatch && !input.confirmEmployerMismatch) {
     return c.json({ error: "EMPLOYER_NAME_MISMATCH" }, 422);
@@ -2004,15 +2000,19 @@ app.post("/api/employers/import", async (c) => {
   const allEmployers = await c.env.DB.prepare(
     "SELECT id, legal_name FROM employers",
   ).all<{ id: string; legal_name: string }>();
-  const matchedByName = (allEmployers.results ?? []).find((item) =>
-    normalizeEmployerName(item.legal_name) === targetName,
+  const employerMatches = (allEmployers.results ?? []).filter((item) =>
+    normalizeEmployerNameForDuplicateDetection(item.legal_name) === targetName,
   );
+  if (!input.employerId && employerMatches.length > 1) {
+    return c.json({ error: "EMPLOYER_MATCH_AMBIGUOUS" }, 409);
+  }
+  const matchedByName = employerMatches[0];
   let employerId = input.employerId ?? matchedByName?.id ?? "";
   let createEmployer = false;
   if (input.employerId) {
     const selected = (allEmployers.results ?? []).find((item) => item.id === input.employerId);
     if (!selected) return c.json({ error: "EMPLOYER_NOT_FOUND" }, 404);
-    if (normalizeEmployerName(selected.legal_name) !== targetName) {
+    if (normalizeEmployerNameForDuplicateDetection(selected.legal_name) !== targetName) {
       return c.json({ error: "EMPLOYER_NAME_MISMATCH" }, 422);
     }
   } else if (matchedByName) {
