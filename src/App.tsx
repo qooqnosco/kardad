@@ -674,6 +674,8 @@ function App() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [active, setActive] = useState<ModuleId>("dashboard");
+  const [collapsedNavGroups, setCollapsedNavGroups] = useState<string[]>([]);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [selectedEmployerId, setSelectedEmployerId] = useState<string | null>(null);
   const [cases, setCases] = useState<CaseRecord[]>([]);
   const [isLoadingCases, setIsLoadingCases] = useState(false);
@@ -720,6 +722,21 @@ function App() {
   const canCreateCase = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN" || role.code === "EXPERT"));
   const isAdmin = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN"));
   const openCases = cases.filter((record) => record.status === "OPEN" || record.status === "IN_PROGRESS").length;
+
+  useEffect(() => {
+    setCollapsedNavGroups((current) =>
+      current.filter((group) => group !== selectedModule.group)
+    );
+  }, [selectedModule.group]);
+
+  useEffect(() => {
+    if (!isMobileNavOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileNavOpen]);
 
   useEffect(() => {
     if (inviteToken && window.location.hash) {
@@ -1194,34 +1211,62 @@ function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <aside
+        className={`sidebar ${isMobileNavOpen ? "mobile-nav-open" : ""}`}
+        id="app-navigation-sidebar"
+        aria-label="ناوبری اصلی کارداد"
+      >
         <Brand />
         <div className="sidebar-divider" />
         <nav className="navigation" aria-label="منوی اصلی">
-          {groups.map((group) => (
-            <div className="nav-group" key={group}>
-              <div className="nav-group-title">{group}</div>
-              {modules
-                .filter((item) => item.group === group && (item.id !== "employerNew" || isAdmin))
-                .map((item) => (
-                  <button
-                    className={`nav-item ${item.id === "employerNew" ? "nav-sub-item" : ""} ${active === item.id ? "active" : ""}`}
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActive(item.id);
-                      setSelectedEmployerId(null);
-                      setSelectedCase(null);
-                      setDetailError("");
-                    }}
-                    aria-current={active === item.id ? "page" : undefined}
-                  >
-                    <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-                    <span>{item.title}</span>
-                  </button>
-                ))}
-            </div>
-          ))}
+          {groups.map((group, groupIndex) => {
+            const groupItems = modules.filter(
+              (item) => item.group === group && (item.id !== "employerNew" || isAdmin)
+            );
+            const isCollapsed = collapsedNavGroups.includes(group);
+            const groupId = `nav-group-links-${groupIndex}`;
+            const isActiveGroup = group === selectedModule.group;
+
+            return (
+              <section className={`nav-group ${isActiveGroup ? "nav-group-active" : ""}`} key={group}>
+                <button
+                  className="nav-group-title"
+                  type="button"
+                  aria-expanded={!isCollapsed}
+                  aria-controls={groupId}
+                  onClick={() => setCollapsedNavGroups((current) =>
+                    current.includes(group)
+                      ? current.filter((item) => item !== group)
+                      : [...current, group]
+                  )}
+                >
+                  <span className="nav-group-label">{group}</span>
+                  <span className="nav-group-count" aria-hidden="true">{groupItems.length}</span>
+                  <span className={`nav-group-chevron ${isCollapsed ? "is-collapsed" : ""}`} aria-hidden="true">⌄</span>
+                </button>
+                <div className="nav-group-items" id={groupId} hidden={isCollapsed}>
+                  {groupItems.map((item) => (
+                    <button
+                      className={`nav-item ${item.id === "employerNew" ? "nav-sub-item" : ""} ${active === item.id ? "active" : ""}`}
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActive(item.id);
+                        setSelectedEmployerId(null);
+                        setSelectedCase(null);
+                        setDetailError("");
+                        setIsMobileNavOpen(false);
+                      }}
+                      aria-current={active === item.id ? "page" : undefined}
+                    >
+                      <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+                      <span>{item.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </nav>
 
         <div className="sidebar-footer">
@@ -1229,9 +1274,28 @@ function App() {
           نشست معتبر
         </div>
       </aside>
+      {isMobileNavOpen && (
+        <button
+          className="mobile-nav-backdrop"
+          type="button"
+          aria-label="بستن منوی ناوبری"
+          onClick={() => setIsMobileNavOpen(false)}
+        />
+      )}
 
       <main className="main-area">
         <header className="topbar">
+          <button
+            className="mobile-nav-toggle"
+            type="button"
+            aria-label={isMobileNavOpen ? "بستن منو" : "باز کردن منو"}
+            aria-expanded={isMobileNavOpen}
+            aria-controls="app-navigation-sidebar"
+            onClick={() => setIsMobileNavOpen((open) => !open)}
+          >
+            <span aria-hidden="true">{isMobileNavOpen ? "×" : "☰"}</span>
+            <span>فهرست</span>
+          </button>
           <div className="breadcrumb">کارداد <span>/</span> {selectedModule.title}</div>
           <div className="topbar-actions">
             <div className="topbar-user">
