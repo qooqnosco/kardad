@@ -56,10 +56,10 @@
 }
 .report-page-header { flex: 0 0 auto; padding-bottom: 13px; border-bottom: 2px solid #24384c; }
 .report-page-header > strong {
-  display: block; margin-bottom: 8px; color: #173a56; font-size: 18px; font-weight: 900;
-  line-height: 1.8; text-align: center;
+  display: block; margin-bottom: 6px; color: #173a56; font-size: 26px; font-weight: 900;
+  line-height: 1.7; text-align: center;
 }
-.report-page-header h1 { margin: 0 0 10px; color: #152b40; font-size: 20px; font-weight: 900; text-align: center; }
+.report-page-header h1 { margin: 0 0 9px; color: #152b40; font-size: 17px; font-weight: 900; text-align: center; }
 .report-page-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; color: #627387; font-size: 10px; }
 .report-page-table { width: 100%; border-collapse: collapse; table-layout: auto; color: #172638; font-size: 10px; }
 .report-page-table th, .report-page-table td {
@@ -128,14 +128,20 @@
 .report-page-subtitle-centered { text-align: center; }
 .report-page-metrics {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 10px;
+  direction: rtl; text-align: center;
 }
 .report-page-metric {
-  display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0;
   padding: 9px 11px; border: 1px solid #d8e3eb; border-radius: 8px;
   background: linear-gradient(180deg, #f7fafc, #eef4f8);
+  direction: rtl; text-align: center;
 }
-.report-page-metric span { color: #62798d; font-size: 9px; font-weight: 800; }
-.report-page-metric strong { color: #1b3d59; font-size: 12px; font-weight: 900; overflow-wrap: anywhere; }
+.report-page-metric span,
+.report-page-metric strong {
+  display: block; width: 100%; text-align: center; unicode-bidi: plaintext;
+}
+.report-page-metric span { color: #62798d; font-size: 10px; font-weight: 800; }
+.report-page-metric strong { color: #1b3d59; font-size: 14px; font-weight: 900; overflow-wrap: anywhere; }
 .employer-icon-action,.employer-import-icon-button {
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
   width: 38px; height: 38px; padding: 8px; border: 1px solid transparent; border-radius: 10px;

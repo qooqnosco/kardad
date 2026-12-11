@@ -92,12 +92,12 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   if (columnCount > 1) worksheet.mergeCells(1, 1, 1, columnCount);
   const headerDetail = payload.headerDate || payload.headerSubtitle;
   const headerRichText = [
-    { text: companyName + "\n", font: { name: "Vazirmatn", size: 18, bold: true, color: { argb: "FF173A56" } } },
-    { text: title + (headerDetail ? "\n" : ""), font: { name: "Vazirmatn", size: 14, bold: true, color: { argb: "FF243F56" } } },
+    { text: companyName + "\n", font: { name: "Vazirmatn", size: 24, bold: true, color: { argb: "FF173A56" } } },
+    { text: title + (headerDetail ? "\n" : ""), font: { name: "Vazirmatn", size: 15, bold: true, color: { argb: "FF243F56" } } },
     ...(headerDetail ? [{ text: String(headerDetail), font: { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FF60758A" } } }] : []),
   ];
   worksheet.getCell(1, 1).value = { richText: headerRichText };
-  titleRow.height = headerDetail ? 72 : 58;
+  titleRow.height = headerDetail ? 86 : 70;
   titleRow.eachCell({ includeEmpty: true }, (cell) => {
     cell.font = { name: "Vazirmatn", size: 14, bold: true, color: { argb: "FF243F56" } };
     cell.fill = whiteFill;
@@ -119,15 +119,15 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
     payload.headerMetrics.forEach((metric, index) => {
       metricGroups[Math.min(index, metricGroups.length - 1)]?.push(metric);
     });
-    metaRow.height = largeCenteredTable ? 52 : 46;
+    metaRow.height = largeCenteredTable ? 58 : 46;
     ranges.forEach((range, index) => {
       if (range.start < range.end) worksheet.mergeCells(2, range.start, 2, range.end);
       const metrics = metricGroups[index] || [];
       const richText = metrics.flatMap((metric, metricIndex) => {
         const safeValue = String(sanitizeExcelCell(metric.value) ?? "—");
         const lines = [
-          { text: metric.label + "\n", font: { name: "Vazirmatn", size: 9, bold: true, color: { argb: "FF60758A" } } },
-          { text: safeValue, font: { name: "Vazirmatn", size: 12, bold: true, color: { argb: "FF173A56" } } },
+          { text: metric.label + "\n", font: { name: "Vazirmatn", size: largeCenteredTable ? 10 : 9, bold: true, color: { argb: "FF60758A" } } },
+          { text: safeValue, font: { name: "Vazirmatn", size: largeCenteredTable ? 14 : 12, bold: true, color: { argb: "FF173A56" } } },
         ];
         return metricIndex === 0 ? lines : [{ text: "\n", font: { name: "Vazirmatn", size: 8 } }, ...lines];
       });
