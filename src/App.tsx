@@ -153,7 +153,7 @@ const descriptions: Record<ModuleId, string> = {
   dashboard: "نمای کلی فعالیت‌ها و پرونده‌های کارشناسی",
   cases: "ثبت و پیگیری پرونده، قرار کارشناسی، پرسش‌های مرجع رسیدگی و مستندات",
   employers: "فهرست کارفرمایان و پرونده گروه‌ها و جداول مزد",
-  employerNew: "ثبت دستی کارفرمای جدید یا ورود دفترچه و جدول مزد از Excel",
+  employerNew: "ثبت مشخصات پایه کارفرمای جدید",
   workers: "اطلاعات کارگران و دوره‌های اشتغال مستند",
   handbooks: "دفترچه اختصاصی هر کارفرما و نسخه‌های تاریخ‌دار اصلاحیه‌ها",
   jobs: "عناوین، کدها، گروه‌ها و شرح وظایف مشاغل",
@@ -1394,13 +1394,6 @@ function App() {
                 {isLoadingCases ? <div className="inline-loading">در حال دریافت پرونده‌ها...</div> : <CaseList cases={cases.slice(0, 5)} onSelect={handleSelectCase} />}
               </section>
 
-              <section className="notice-card">
-                <span className="notice-icon" aria-hidden="true">i</span>
-                <div>
-                  <strong>اطلاعیه وضعیت سامانه</strong>
-                  <p>مدیریت پرونده‌های پایه به API متصل است. بخش‌های دفترچه مشاغل، اسناد و محاسبات تا تکمیل گردش کار و آزمون‌های تخصصی غیرفعال هستند.</p>
-                </div>
-              </section>
             </>
           )}
 
@@ -1718,7 +1711,6 @@ function App() {
                   <div className="card-heading">
                     <div>
                       <h2>فهرست پرونده‌های قابل دسترسی</h2>
-                      <p>فهرست از API دریافت می‌شود و دسترسی هر پرونده در سمت سرور کنترل می‌شود.</p>
                     </div>
                     {canCreateCase && (
                       <button className="primary-button action-create-case" type="button" onClick={() => setIsCreateOpen((value) => !value)}>

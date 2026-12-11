@@ -1351,17 +1351,17 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   display: inline-grid; place-items: center; font-size: 1.15em; line-height: 1;
   font-weight: 800; flex: 0 0 auto;
 }
-#root .action-create-case::before { content: "▤"; }
-#root .action-add-year::before { content: "▦"; }
-#root .action-add-row::before { content: "☷"; }
-#root .action-add-party::before { content: "♧"; }
-#root .action-add-question::before { content: "؟"; }
+#root .action-create-case::before { content: "＋"; }
+#root .action-add-year::before { content: "＋"; }
+#root .action-add-row::before { content: "＋"; }
+#root .action-add-party::before { content: "＋"; }
+#root .action-add-question::before { content: "＋"; }
 #root .action-invite::before { content: "✉"; }
 #root .action-view::before { content: "▣"; }
 #root .action-import::before { content: "⇧"; }
 #root .action-save::before { content: "✓"; }
 #root .action-edit::before { content: "✎"; }
-#root .action-delete::before { content: "⌫"; }
+#root .action-delete::before { content: "🗑"; }
 #root .action-cancel::before { content: "×"; }
 #root .action-back::before { content: "←"; }
 #root .action-copy::before { content: "⧉"; }
@@ -1370,6 +1370,8 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 #root .action-answer::before { content: "↩"; }
 #root .action-login::before { content: "⇥"; }
 #root .action-logout::before { content: "⇤"; }
+#root .action-close { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+#root .action-close::before { content: "×"; display: inline-grid; place-items: center; font-size: 1.2em; line-height: 1; font-weight: 800; }
 
 #root .primary-button.action-create-case,#root .primary-button.action-add-year,
 #root .primary-button.action-add-party,#root .primary-button.action-add-question,
@@ -1418,4 +1420,37 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   #root .action-save,#root .action-edit,#root .action-delete,#root .action-cancel,#root .action-back,
   #root .action-copy,#root .action-refresh,#root .action-assign,#root .action-answer,
   #root .action-login,#root .action-logout { max-width: 100%; white-space: normal; }
+}
+
+
+/* Employer list search and filters */
+.employer-list-toolbar {
+  display: flex; flex-direction: column; gap: 13px; margin: 18px 0 17px;
+  padding: 16px; border: 1px solid #e5ebf0; border-radius: 12px; background: #f9fbfc;
+}
+.employer-search-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 240px); gap: 10px; }
+.employer-filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.employer-filter-grid label,.employer-search-row label {
+  display: flex; flex-direction: column; gap: 6px; color: #506174; font-size: 14px; font-weight: 700; min-width: 0;
+}
+.employer-filter-grid select,.employer-search-row input,.employer-search-row select {
+  width: 100%; min-width: 0; min-height: 42px; padding: 8px 11px; border: 1px solid #d8e1e8;
+  border-radius: 8px; background: #fff; color: #34495d; font: inherit; font-size: 14px;
+}
+.employer-search-row input:focus,.employer-search-row select:focus,.employer-filter-grid select:focus {
+  outline: none; border-color: #6b98b7; box-shadow: 0 0 0 3px #245b8312;
+}
+.employer-filter-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #728194; font-size: 13px; }
+.employer-filter-reset { border: 0; background: transparent; color: #52697e; cursor: pointer; font: inherit; font-weight: 700; padding: 5px 2px; }
+.employer-filter-reset:hover { color: #245b83; }
+.employer-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); clip-path: inset(50%); white-space: nowrap; }
+.employer-location-summary { color: #6f7f90; font-size: 13px; line-height: 1.8; }
+.employer-import-card .card-heading { align-items: center; }
+.employer-import-file-name { display: inline-block; margin-top: 5px; color: #7d8c9b; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 1050px) { .employer-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .employer-search-row { grid-template-columns: 1fr; }
+  .employer-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .employer-list-toolbar { padding: 12px; }
+  .employer-filter-footer { align-items: flex-start; flex-direction: column; }
 }
