@@ -67,6 +67,7 @@ async function readError(response: Response): Promise<string> {
     FORBIDDEN: "فقط مدیر سامانه اجازه ثبت یا ورود اطلاعات کارفرما را دارد.",
     EMPLOYER_NOT_FOUND: "کارفرمای انتخاب‌شده پیدا نشد.",
     EMPLOYER_ALREADY_EXISTS: "کارفرمایی با این نام قبلاً ثبت شده است.",
+    EMPLOYER_UPDATE_FAILED: "ذخیره تغییرات کارفرما انجام نشد؛ دوباره تلاش کنید.",
     EMPLOYER_NAME_MISMATCH: "عنوان کارفرما در شیت‌ها با نام کارفرمای مقصد متفاوت است؛ تأیید مغایرت لازم است.",
     VERSION_ALREADY_EXISTS: "برای یکی از سال‌های انتخاب‌شده نسخه دیگری ثبت شده است؛ نسخه موجود بازنویسی نشد.",
     INVALID_IMPORT: "ساختار فایل یا داده‌های ارسالی معتبر نیست.",
@@ -97,6 +98,13 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
   const [isSavingEmployer, setIsSavingEmployer] = useState(false);
   const [employerFeedback, setEmployerFeedback] = useState("");
   const [employerError, setEmployerError] = useState("");
+  const [expandedEmployerId, setExpandedEmployerId] = useState<string | null>(null);
+  const [editingEmployerId, setEditingEmployerId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<EmployerForm>(emptyEmployerForm);
+  const [editStatus, setEditStatus] = useState<"ACTIVE" | "INACTIVE" | "UNDER_REVIEW">("ACTIVE");
+  const [isUpdatingEmployer, setIsUpdatingEmployer] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editFeedback, setEditFeedback] = useState("");
 
   const [parsedFile, setParsedFile] = useState<ParsedEmployerWorkbook | null>(null);
   const [parseError, setParseError] = useState("");
@@ -251,6 +259,63 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
+  function showEmployerDetails(employer: EmployerRecord) {
+    setEditingEmployerId(null);
+    setEditError("");
+    setEditFeedback("");
+    setExpandedEmployerId((current) => current === employer.id ? null : employer.id);
+  }
+
+  function startEditingEmployer(employer: EmployerRecord) {
+    setExpandedEmployerId(employer.id);
+    setEditingEmployerId(employer.id);
+    setEditForm({
+      legalName: employer.legal_name,
+      nationalId: employer.national_id ?? "",
+      registrationNumber: employer.registration_number ?? "",
+      employerType: employer.employer_type ?? "",
+      address: employer.address ?? "",
+    });
+    setEditStatus(employer.status as "ACTIVE" | "INACTIVE" | "UNDER_REVIEW");
+    setEditError("");
+    setEditFeedback("");
+  }
+
+  function cancelEditingEmployer() {
+    setEditingEmployerId(null);
+    setEditError("");
+  }
+
+  async function handleUpdateEmployer(event: FormEvent<HTMLFormElement>, employerId: string) {
+    event.preventDefault();
+    setIsUpdatingEmployer(true);
+    setEditError("");
+    setEditFeedback("");
+    try {
+      const response = await fetch(`/api/employers/${employerId}`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          legalName: editForm.legalName.trim(),
+          nationalId: editForm.nationalId.trim() || undefined,
+          registrationNumber: editForm.registrationNumber.trim() || undefined,
+          employerType: editForm.employerType.trim() || undefined,
+          address: editForm.address.trim() || undefined,
+          status: editStatus,
+        }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      setEditingEmployerId(null);
+      setEditFeedback("تغییرات مشخصات کارفرما با موفقیت ذخیره شد.");
+      await refreshEmployers();
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : "ذخیره تغییرات کارفرما ناموفق بود.");
+    } finally {
+      setIsUpdatingEmployer(false);
+    }
+  }
+
   async function handleImport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!parsedFile || !targetEmployer.legalName.trim() || selectedSheets.length === 0) return;
@@ -373,25 +438,127 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
         ) : (
           <div className="employer-list">
             {employers.map((employer) => (
-              <article className="employer-row" key={employer.id}>
-                <div className="employer-avatar" aria-hidden="true">ک</div>
-                <div className="employer-info">
-                  <strong>{employer.legal_name}</strong>
-                  <span>{employer.employer_type || "نوع کارفرما ثبت نشده"} · {employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</span>
-                  <small>
-                    {employer.versions.length
-                      ? `${employer.versions.length} نسخه مزد: ${employer.versions.map((version) => version.version_label).join("، ")}`
-                      : "هنوز نسخه اطلاعات مزد وارد نشده است"}
-                  </small>
-                </div>
-                <div className="employer-version-chips">
-                  {employer.versions.slice(0, 4).map((version) => (
-                    <span className={version.status === "APPROVED" ? "version-chip version-approved" : "version-chip"} key={version.id}>
-                      {version.version_label}
-                    </span>
-                  ))}
-                </div>
-              </article>
+              <div className="employer-list-item" key={employer.id}>
+                <article className={`employer-row ${expandedEmployerId === employer.id ? "employer-row-expanded" : ""}`}>
+                  <div className="employer-avatar" aria-hidden="true">ک</div>
+                  <div className="employer-info">
+                    <strong>{employer.legal_name}</strong>
+                    <span>{employer.employer_type || "نوع کارفرما ثبت نشده"} · {employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</span>
+                    <small>
+                      {employer.versions.length
+                        ? `${employer.versions.length} نسخه مزد: ${employer.versions.map((version) => version.version_label).join("، ")}`
+                        : "هنوز نسخه اطلاعات مزد وارد نشده است"}
+                    </small>
+                  </div>
+                  <div className="employer-version-chips">
+                    {employer.versions.slice(0, 4).map((version) => (
+                      <span className={version.status === "APPROVED" ? "version-chip version-approved" : "version-chip"} key={version.id}>
+                        {version.version_label}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="employer-row-actions">
+                    <button
+                      className="employer-view-button"
+                      type="button"
+                      aria-expanded={expandedEmployerId === employer.id}
+                      onClick={() => showEmployerDetails(employer)}
+                    >
+                      {expandedEmployerId === employer.id ? "بستن جزئیات" : "مشاهده"}
+                    </button>
+                    {isAdmin && (
+                      <button className="employer-edit-button" type="button" onClick={() => startEditingEmployer(employer)}>
+                        ویرایش
+                      </button>
+                    )}
+                  </div>
+                </article>
+
+                {expandedEmployerId === employer.id && (
+                  <section className="employer-detail-panel" aria-label={`جزئیات ${employer.legal_name}`}>
+                    {editFeedback && editingEmployerId === null && <div className="form-success" role="status">{editFeedback}</div>}
+                    <div className="employer-detail-heading">
+                      <div>
+                        <strong>مشخصات کارفرما</strong>
+                        <small>شناسه رکورد: {employer.id}</small>
+                      </div>
+                      {isAdmin && editingEmployerId !== employer.id && (
+                        <button className="employer-edit-button" type="button" onClick={() => startEditingEmployer(employer)}>ویرایش مشخصات</button>
+                      )}
+                    </div>
+
+                    {editingEmployerId === employer.id ? (
+                      <form className="employer-edit-form" onSubmit={(event) => void handleUpdateEmployer(event, employer.id)}>
+                        {editError && <div className="form-error inline-error" role="alert">{editError}</div>}
+                        <div className="employer-form-grid">
+                          <div className="field">
+                            <label htmlFor={`edit-employer-name-${employer.id}`}>نام کارفرما / شرکت *</label>
+                            <input id={`edit-employer-name-${employer.id}`} value={editForm.legalName} onChange={(event) => setEditForm({ ...editForm, legalName: event.target.value })} minLength={2} maxLength={200} required />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-employer-national-${employer.id}`}>شناسه ملی</label>
+                            <input id={`edit-employer-national-${employer.id}`} value={editForm.nationalId} onChange={(event) => setEditForm({ ...editForm, nationalId: event.target.value })} maxLength={32} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-employer-registration-${employer.id}`}>شماره ثبت</label>
+                            <input id={`edit-employer-registration-${employer.id}`} value={editForm.registrationNumber} onChange={(event) => setEditForm({ ...editForm, registrationNumber: event.target.value })} maxLength={80} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-employer-type-${employer.id}`}>نوع کارفرما</label>
+                            <input id={`edit-employer-type-${employer.id}`} value={editForm.employerType} onChange={(event) => setEditForm({ ...editForm, employerType: event.target.value })} maxLength={100} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-employer-status-${employer.id}`}>وضعیت</label>
+                            <select id={`edit-employer-status-${employer.id}`} value={editStatus} onChange={(event) => setEditStatus(event.target.value as "ACTIVE" | "INACTIVE" | "UNDER_REVIEW")}>
+                              <option value="ACTIVE">فعال</option>
+                              <option value="INACTIVE">غیرفعال</option>
+                              <option value="UNDER_REVIEW">در بررسی</option>
+                            </select>
+                          </div>
+                          <div className="field employer-address-field">
+                            <label htmlFor={`edit-employer-address-${employer.id}`}>نشانی</label>
+                            <textarea id={`edit-employer-address-${employer.id}`} value={editForm.address} onChange={(event) => setEditForm({ ...editForm, address: event.target.value })} maxLength={1000} rows={2} />
+                          </div>
+                        </div>
+                        <div className="form-actions">
+                          <button className="secondary-button" type="button" onClick={cancelEditingEmployer} disabled={isUpdatingEmployer}>انصراف</button>
+                          <button className="primary-button" type="submit" disabled={isUpdatingEmployer || editForm.legalName.trim().length < 2}>
+                            {isUpdatingEmployer ? "در حال ذخیره..." : "ذخیره تغییرات"}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div className="employer-detail-grid">
+                          <div><span>نام کارفرما</span><strong>{employer.legal_name}</strong></div>
+                          <div><span>شناسه ملی</span><strong>{employer.national_id || "ثبت نشده"}</strong></div>
+                          <div><span>شماره ثبت</span><strong>{employer.registration_number || "ثبت نشده"}</strong></div>
+                          <div><span>نوع کارفرما</span><strong>{employer.employer_type || "ثبت نشده"}</strong></div>
+                          <div><span>وضعیت</span><strong>{employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</strong></div>
+                          <div className="employer-detail-wide"><span>نشانی</span><strong>{employer.address || "ثبت نشده"}</strong></div>
+                        </div>
+                        <div className="employer-detail-versions">
+                          <strong>نسخه‌های اطلاعات مزد و تاریخ اعتبار</strong>
+                          {employer.versions.length === 0 ? (
+                            <small>هنوز نسخه‌ای برای این کارفرما وارد نشده است.</small>
+                          ) : (
+                            <div className="employer-version-table">
+                              {employer.versions.map((version) => (
+                                <div className="employer-version-row" key={version.id}>
+                                  <strong>نسخه {version.version_label}</strong>
+                                  <span>از {formatEffectiveDate(version.effective_from)}</span>
+                                  <span>{version.row_count} ردیف گروه شغلی</span>
+                                  <span>{version.status === "APPROVED" ? "تأییدشده" : version.status === "RETIRED" ? "بایگانی‌شده" : version.status === "UNDER_REVIEW" ? "در حال بررسی" : "پیش‌نویس"}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </section>
+                )}
+              </div>
             ))}
           </div>
         )}
