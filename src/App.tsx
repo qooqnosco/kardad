@@ -728,6 +728,7 @@ function App() {
 
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
   const groups = [...new Set(modules.map((item) => item.group))];
+  const areAllNavGroupsCollapsed = groups.every((group) => collapsedNavGroups.includes(group));
   const canCreateCase = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN" || role.code === "EXPERT"));
   const isAdmin = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN"));
   const openCases = cases.filter((record) => record.status === "OPEN" || record.status === "IN_PROGRESS").length;
@@ -1225,7 +1226,19 @@ function App() {
         id="app-navigation-sidebar"
         aria-label="ناوبری اصلی کارداد"
       >
-        <Brand />
+        <div className="sidebar-brand-row">
+          <Brand />
+          <button
+            className="nav-toggle-all"
+            type="button"
+            title={areAllNavGroupsCollapsed ? "باز کردن همه بخش‌ها" : "بستن همه بخش‌ها"}
+            aria-label={areAllNavGroupsCollapsed ? "باز کردن همه گروه‌های منو" : "بستن همه گروه‌های منو"}
+            aria-pressed={!areAllNavGroupsCollapsed}
+            onClick={() => setCollapsedNavGroups(areAllNavGroupsCollapsed ? [] : groups)}
+          >
+            <span aria-hidden="true">{areAllNavGroupsCollapsed ? "⌄" : "⌃"}</span>
+          </button>
+        </div>
         <div className="sidebar-divider" />
         <nav className="navigation" aria-label="منوی اصلی">
           {groups.map((group, groupIndex) => {

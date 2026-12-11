@@ -1222,3 +1222,58 @@ button:disabled { cursor: not-allowed; opacity: .6; }
     border-color: #dce7f0;
   }
 }
+
+
+/* کنترل یکپارچه باز و بسته کردن همه گروه‌های منو کنار نام کارداد */
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.sidebar-brand-row > .brand {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 9px 21px;
+}
+.nav-toggle-all {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  margin: 0 0 21px;
+  padding: 0;
+  border: 1px solid #d1e0ea;
+  border-radius: 8px;
+  background: #eaf2f8;
+  color: #285e7d;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(30, 75, 103, .06);
+  transition: transform 140ms ease, background-color 140ms ease,
+    border-color 140ms ease, box-shadow 140ms ease;
+}
+.nav-toggle-all span {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+.nav-toggle-all:hover {
+  transform: translateY(-1px);
+  border-color: #9dbbce;
+  background: #dcebf4;
+  box-shadow: 0 4px 9px rgba(30, 75, 103, .11);
+}
+.nav-toggle-all:focus-visible {
+  outline: 2px solid #6d9bb6;
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  .sidebar-brand-row > .brand { padding: 4px 7px 18px; }
+  .nav-toggle-all { margin-bottom: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-toggle-all { transition: none !important; }
+}
