@@ -453,7 +453,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
       setUsers(userBody.users);
       setInvitations(invitationBody.invitations);
     } catch (reason) {
-      setError(safeErrorMessage(error, "دریافت فهرست کاربران ناموفق بود."));
+      setError(safeErrorMessage(reason, "دریافت فهرست کاربران ناموفق بود."));
     } finally {
       setIsLoading(false);
     }
@@ -490,7 +490,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
       setFeedback("دعوت ایجاد شد. پیوند را فقط از طریق یک کانال امن برای فرد موردنظر بفرستید.");
       await refresh();
     } catch (reason) {
-      setError(safeErrorMessage(error, "ایجاد دعوت ناموفق بود."));
+      setError(safeErrorMessage(reason, "ایجاد دعوت ناموفق بود."));
     } finally {
       setIsSaving(false);
     }
@@ -508,7 +508,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
       setFeedback("دعوت لغو شد.");
       await refresh();
     } catch (reason) {
-      setError(safeErrorMessage(error, "لغو دعوت ناموفق بود."));
+      setError(safeErrorMessage(reason, "لغو دعوت ناموفق بود."));
     }
   }
 
@@ -833,7 +833,7 @@ function App() {
       setInviteToken(null);
       setInviteError("");
     } catch (reason) {
-      setInviteError(safeErrorMessage(error, "فعال‌سازی دعوت ناموفق بود."));
+      setInviteError(safeErrorMessage(reason, "فعال‌سازی دعوت ناموفق بود."));
     } finally {
       setIsAcceptingInvite(false);
     }
@@ -1019,7 +1019,7 @@ function App() {
         setAssignmentUserId(availableUsers[0]?.id ?? "");
       }
     } catch (reason) {
-      setAssignmentError(safeErrorMessage(error, "دریافت تخصیص‌ها ناموفق بود."));
+      setAssignmentError(safeErrorMessage(reason, "دریافت تخصیص‌ها ناموفق بود."));
       setAssignments([]);
       setAssignableUsers([]);
     } finally {
@@ -1044,7 +1044,7 @@ function App() {
       setAssignmentFeedback(assignmentRole === "LEAD_EXPERT" ? "کارشناس مسئول پرونده به‌روزرسانی شد." : "تخصیص جدید ثبت شد.");
       await refreshAssignments(selectedCase.id);
     } catch (reason) {
-      setAssignmentError(safeErrorMessage(error, "ثبت تخصیص انجام نشد."));
+      setAssignmentError(safeErrorMessage(reason, "ثبت تخصیص انجام نشد."));
     } finally {
       setIsSavingAssignment(false);
     }
@@ -1063,7 +1063,7 @@ function App() {
       setAssignmentFeedback("تخصیص لغو شد و سابقه آن حفظ شد.");
       await refreshAssignments(selectedCase.id);
     } catch (reason) {
-      setAssignmentError(safeErrorMessage(error, "لغو تخصیص ناموفق بود."));
+      setAssignmentError(safeErrorMessage(reason, "لغو تخصیص ناموفق بود."));
     }
   }
 
