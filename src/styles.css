@@ -1472,3 +1472,41 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .employer-list-toolbar { padding: 12px; }
   .employer-filter-footer { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Keep wage table title and both icon actions in a single horizontal line. */
+.employer-wage-table-heading {
+  flex-direction: row;
+  align-items: center;
+}
+.employer-wage-table-heading > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.employer-wage-table-heading > .employer-wage-heading-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .employer-wage-table-heading {
+    flex-direction: row;
+    align-items: center;
+  }
+  .employer-wage-table-heading > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .employer-wage-table-heading > .employer-wage-heading-actions {
+    flex: 0 0 auto;
+    flex-direction: row;
+    flex-wrap: nowrap;
+  }
+  .employer-wage-table-heading strong {
+    overflow-wrap: anywhere;
+  }
+}
