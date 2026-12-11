@@ -184,6 +184,30 @@ export const employerImportSchema = z.object({
   if (totalRows > 800) {
     ctx.addIssue({ code: "custom", message: "A workbook may contain at most 800 wage rows in one import.", path: ["sheets"] });
   }
+
+});
+
+export const employerManualWageVersionSchema = z.object({
+  versionLabel: z.string().regex(/^\\d{4}$/),
+  effectiveFromJalali: z.string().regex(/^\\d{4}\\/\\d{2}\\/\\d{2}$/),
+  multiplier: employerWageDecimalSchema.nullable(),
+  baseSalaryRial: employerWageDecimalSchema.nullable(),
+  rows: z.array(employerWageRowSchema).min(1).max(500),
+}).strict().superRefine((input, ctx) => {
+  const effectiveFrom = jalaliDateToGregorianIso(input.effectiveFromJalali);
+  if (!effectiveFrom || input.versionLabel !== input.effectiveFromJalali.slice(0, 4)) {
+    ctx.addIssue({ code: "custom", message: "Version year and Jalali effective date must match.", path: ["effectiveFromJalali"] });
+  }
+  const groups = new Set<number>();
+  for (const [index, row] of input.rows.entries()) {
+    if (row.jobWageRial === "0") {
+      ctx.addIssue({ code: "custom", message: "Daily job wage must be greater than zero.", path: ["rows", index, "jobWageRial"] });
+    }
+    if (groups.has(row.jobGroup)) {
+      ctx.addIssue({ code: "custom", message: "Duplicate job group.", path: ["rows", index, "jobGroup"] });
+    }
+    groups.add(row.jobGroup);
+  }
 });
 
 function normalizeEmployerName(value: string): string {
@@ -246,6 +270,13 @@ function rialDecimalToHundredths(value: string | null): number | null {
     throw new RangeError("Rial amount exceeds the safe integer range.");
   }
   return Number(scaled);
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
@@ -1465,6 +1496,297 @@ app.get("/api/employers", async (c) => {
   });
 });
 
+
+
+app.post("/api/employers/:employerId/versions", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const contentLength = Number(c.req.header("Content-Length") ?? "0");
+  if (contentLength > 2 * 1024 * 1024) return c.json({ error: "IMPORT_TOO_LARGE" }, 413);
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = employerManualWageVersionSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "INVALID_WAGE_VERSION" }, 422);
+  const input = parsed.data;
+  const effectiveFrom = jalaliDateToGregorianIso(input.effectiveFromJalali);
+  if (!effectiveFrom) return c.json({ error: "INVALID_WAGE_VERSION" }, 422);
+
+  const employerId = c.req.param("employerId");
+  const employer = await c.env.DB.prepare(
+    "SELECT id, legal_name FROM employers WHERE id = ? LIMIT 1",
+  ).bind(employerId).first<{ id: string; legal_name: string }>();
+  if (!employer) return c.json({ error: "EMPLOYER_NOT_FOUND" }, 404);
+
+  const catalog = await c.env.DB.prepare(
+    "SELECT id FROM employer_job_catalogs WHERE employer_id = ? LIMIT 1",
+  ).bind(employerId).first<{ id: string }>();
+  const catalogId = catalog?.id ?? crypto.randomUUID();
+  const existingVersion = catalog
+    ? await c.env.DB.prepare(
+        "SELECT id FROM handbook_versions WHERE catalog_id = ? AND version_label = ? LIMIT 1",
+      ).bind(catalogId, input.versionLabel).first<{ id: string }>()
+    : null;
+  if (existingVersion) return c.json({ error: "EMPLOYER_WAGE_VERSION_EXISTS" }, 409);
+
+  const existingVersions = catalog
+    ? await c.env.DB.prepare(
+        "SELECT id, effective_from, effective_to FROM handbook_versions WHERE catalog_id = ? ORDER BY effective_from ASC",
+      ).bind(catalogId).all<{ id: string; effective_from: string; effective_to: string | null }>()
+    : { results: [] as { id: string; effective_from: string; effective_to: string | null }[] };
+
+  const versionId = crypto.randomUUID();
+  const wageTableId = crypto.randomUUID();
+  const importId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const canonicalContent = JSON.stringify({
+    employerId,
+    versionLabel: input.versionLabel,
+    effectiveFromJalali: input.effectiveFromJalali,
+    effectiveFrom,
+    multiplier: input.multiplier,
+    baseSalaryRial: input.baseSalaryRial,
+    rows: input.rows,
+  });
+  const checksum = await sha256Hex(canonicalContent);
+  const timeline = [
+    ...(existingVersions.results ?? []).map((version) => ({
+      id: version.id,
+      effective_from: version.effective_from,
+      isNew: false,
+    })),
+    { id: versionId, effective_from: effectiveFrom, isNew: true },
+  ].sort((left, right) => left.effective_from.localeCompare(right.effective_from));
+  for (let index = 1; index < timeline.length; index += 1) {
+    if (timeline[index - 1].effective_from === timeline[index].effective_from) {
+      return c.json({ error: "EFFECTIVE_DATE_CONFLICT" }, 409);
+    }
+  }
+
+  const statements = [];
+  timeline.forEach((version, index) => {
+    const next = timeline[index + 1];
+    const effectiveTo = next ? previousIsoDate(next.effective_from) : null;
+    if (version.isNew) {
+      statements.push(c.env.DB.prepare(
+        `INSERT INTO handbook_versions
+         (id, catalog_id, version_label, effective_from, effective_to, source_document_id, status, approved_at, approved_by, created_at)
+         VALUES (?, ?, ?, ?, ?, NULL, 'DRAFT', NULL, NULL, ?)`,
+      ).bind(versionId, catalogId, input.versionLabel, effectiveFrom, effectiveTo, now));
+    } else {
+      statements.push(c.env.DB.prepare(
+        "UPDATE handbook_versions SET effective_to = ? WHERE id = ?",
+      ).bind(effectiveTo, version.id));
+    }
+  });
+
+  if (!catalog) {
+    statements.push(c.env.DB.prepare(
+      "INSERT INTO employer_job_catalogs (id, employer_id, created_at, created_by) VALUES (?, ?, ?, ?)",
+    ).bind(catalogId, employerId, now, user.id));
+  }
+  statements.push(c.env.DB.prepare(
+    `INSERT INTO employer_handbook_imports
+     (id, employer_id, imported_by, original_filename, checksum_sha256, sheets_count, imported_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)`,
+  ).bind(importId, employerId, user.id, `ثبت دستی - نسخه ${input.versionLabel}`, checksum, now));
+  statements.push(c.env.DB.prepare(
+    `INSERT INTO employer_wage_tables
+     (id, handbook_version_id, import_id, source_sheet_name, currency_code, amount_unit,
+      multiplier_decimal, base_salary_rial_hundredths, amount_scale, content_sha256,
+      review_status, created_at, entry_method, last_edited_at, last_edited_by)
+     VALUES (?, ?, ?, 'ثبت دستی', 'IRR', 'RIAL_PER_DAY', ?, ?, 100, ?,
+      'NEEDS_REVIEW', ?, 'MANUAL', ?, ?)`,
+  ).bind(
+    wageTableId,
+    versionId,
+    importId,
+    input.multiplier,
+    rialDecimalToHundredths(input.baseSalaryRial),
+    checksum,
+    now,
+    now,
+    user.id,
+  ));
+
+  input.rows.forEach((row) => {
+    statements.push(c.env.DB.prepare(
+      `INSERT INTO employer_wage_table_rows
+       (id, wage_table_id, source_row_number, job_group, base_seniority_rate_hundredths,
+        job_wage_rial_hundredths, seniority_points, row_multiplier_decimal, row_base_salary_rial_hundredths)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      wageTableId,
+      row.sourceRowNumber,
+      row.jobGroup,
+      rialDecimalToHundredths(row.baseSeniorityRate),
+      rialDecimalToHundredths(row.jobWageRial),
+      row.seniorityPoints,
+      row.rowMultiplier,
+      rialDecimalToHundredths(row.rowBaseSalaryRial),
+    ));
+  });
+  statements.push(c.env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'EMPLOYER_WAGE_VERSION_CREATED', 'HANDBOOK_VERSION', ?, ?, ?, ?)",
+  ).bind(
+    crypto.randomUUID(),
+    user.id,
+    versionId,
+    JSON.stringify({ employerId, versionLabel: input.versionLabel, source: "MANUAL", rowCount: input.rows.length, effectiveFrom }),
+    c.get("requestId"),
+    now,
+  ));
+
+  try {
+    await c.env.DB.batch(statements);
+  } catch {
+    return c.json({ error: "EMPLOYER_WAGE_VERSION_CREATE_FAILED" }, 409);
+  }
+  return c.json({ employerId, versionId, versionLabel: input.versionLabel, rowCount: input.rows.length }, 201);
+});
+
+app.put("/api/employers/:employerId/versions/:versionId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const contentLength = Number(c.req.header("Content-Length") ?? "0");
+  if (contentLength > 2 * 1024 * 1024) return c.json({ error: "IMPORT_TOO_LARGE" }, 413);
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = employerManualWageVersionSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "INVALID_WAGE_VERSION" }, 422);
+  const input = parsed.data;
+  const effectiveFrom = jalaliDateToGregorianIso(input.effectiveFromJalali);
+  if (!effectiveFrom) return c.json({ error: "INVALID_WAGE_VERSION" }, 422);
+
+  const employerId = c.req.param("employerId");
+  const versionId = c.req.param("versionId");
+  const existing = await c.env.DB.prepare(
+    `SELECT hv.id, hv.catalog_id, hv.version_label,
+            wt.id AS wage_table_id, wt.import_id
+     FROM employer_job_catalogs catalog
+     INNER JOIN handbook_versions hv ON hv.catalog_id = catalog.id
+     LEFT JOIN employer_wage_tables wt ON wt.handbook_version_id = hv.id
+     WHERE catalog.employer_id = ? AND hv.id = ?
+     LIMIT 1`,
+  ).bind(employerId, versionId).first<{
+    id: string;
+    catalog_id: string;
+    version_label: string;
+    wage_table_id: string | null;
+    import_id: string | null;
+  }>();
+  if (!existing || !existing.wage_table_id || !existing.import_id) {
+    return c.json({ error: "EMPLOYER_WAGE_VERSION_NOT_FOUND" }, 404);
+  }
+  if (input.versionLabel !== existing.version_label) {
+    return c.json({ error: "INVALID_WAGE_VERSION" }, 422);
+  }
+
+  const catalogVersions = await c.env.DB.prepare(
+    "SELECT id, effective_from, effective_to FROM handbook_versions WHERE catalog_id = ?",
+  ).bind(existing.catalog_id).all<{
+    id: string;
+    effective_from: string;
+    effective_to: string | null;
+  }>();
+  const timeline = (catalogVersions.results ?? []).map((version) => ({
+    ...version,
+    effective_from: version.id === versionId ? effectiveFrom : version.effective_from,
+  })).sort((left, right) => left.effective_from.localeCompare(right.effective_from));
+  for (let index = 1; index < timeline.length; index += 1) {
+    if (timeline[index - 1].effective_from === timeline[index].effective_from) {
+      return c.json({ error: "EFFECTIVE_DATE_CONFLICT" }, 409);
+    }
+  }
+
+  const now = new Date().toISOString();
+  const canonicalContent = JSON.stringify({
+    employerId,
+    versionLabel: input.versionLabel,
+    effectiveFromJalali: input.effectiveFromJalali,
+    effectiveFrom,
+    multiplier: input.multiplier,
+    baseSalaryRial: input.baseSalaryRial,
+    rows: input.rows,
+  });
+  const contentSha256 = await sha256Hex(canonicalContent);
+  const statements = [];
+  timeline.forEach((version, index) => {
+    const next = timeline[index + 1];
+    const effectiveTo = next ? previousIsoDate(next.effective_from) : null;
+    if (version.id === versionId) {
+      statements.push(c.env.DB.prepare(
+        `UPDATE handbook_versions
+         SET effective_from = ?, effective_to = ?, status = 'DRAFT',
+             approved_at = NULL, approved_by = NULL
+         WHERE id = ?`,
+      ).bind(effectiveFrom, effectiveTo, versionId));
+    } else if (version.effective_to !== effectiveTo) {
+      statements.push(c.env.DB.prepare(
+        "UPDATE handbook_versions SET effective_to = ? WHERE id = ?",
+      ).bind(effectiveTo, version.id));
+    }
+  });
+
+  statements.push(c.env.DB.prepare(
+    `UPDATE employer_wage_tables
+     SET multiplier_decimal = ?, base_salary_rial_hundredths = ?,
+         content_sha256 = ?, review_status = 'NEEDS_REVIEW',
+         last_edited_at = ?, last_edited_by = ?
+     WHERE id = ?`,
+  ).bind(
+    input.multiplier,
+    rialDecimalToHundredths(input.baseSalaryRial),
+    contentSha256,
+    now,
+    user.id,
+    existing.wage_table_id,
+  ));
+  statements.push(c.env.DB.prepare(
+    "DELETE FROM employer_wage_table_rows WHERE wage_table_id = ?",
+  ).bind(existing.wage_table_id));
+  input.rows.forEach((row) => {
+    statements.push(c.env.DB.prepare(
+      `INSERT INTO employer_wage_table_rows
+       (id, wage_table_id, source_row_number, job_group, base_seniority_rate_hundredths,
+        job_wage_rial_hundredths, seniority_points, row_multiplier_decimal, row_base_salary_rial_hundredths)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      existing.wage_table_id,
+      row.sourceRowNumber,
+      row.jobGroup,
+      rialDecimalToHundredths(row.baseSeniorityRate),
+      rialDecimalToHundredths(row.jobWageRial),
+      row.seniorityPoints,
+      row.rowMultiplier,
+      rialDecimalToHundredths(row.rowBaseSalaryRial),
+    ));
+  });
+  statements.push(c.env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'EMPLOYER_WAGE_VERSION_UPDATED', 'HANDBOOK_VERSION', ?, ?, ?, ?)",
+  ).bind(
+    crypto.randomUUID(),
+    user.id,
+    versionId,
+    JSON.stringify({ employerId, versionLabel: input.versionLabel, rowCount: input.rows.length, effectiveFrom, source: "MANUAL_EDIT" }),
+    c.get("requestId"),
+    now,
+  ));
+
+  try {
+    await c.env.DB.batch(statements);
+  } catch {
+    return c.json({ error: "EMPLOYER_WAGE_VERSION_UPDATE_FAILED" }, 409);
+  }
+  return c.json({ employerId, versionId, versionLabel: input.versionLabel, rowCount: input.rows.length, updatedAt: now });
+});
 
 app.get("/api/employers/:employerId/versions/:versionId", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
