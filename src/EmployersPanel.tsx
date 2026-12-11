@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import {
+  jalaliDateToIso,
+  normalizeDigits,
   normalizeEmployerName,
   parseEmployerWorkbook,
   type ParsedEmployerWorkbook,
@@ -71,6 +73,8 @@ type EmployerVersionDetail = {
   jobs: EmployerJobRecord[];
 };
 
+type WageRowDraft = { localId:string; sourceRowNumber:number; jobGroup:string; baseSeniorityRate:string; jobWageRial:string; seniorityPoints:string; rowMultiplier:string; rowBaseSalaryRial:string; };
+type WageVersionDraft = { versionLabel:string; effectiveFromJalali:string; multiplier:string; baseSalaryRial:string; rows:WageRowDraft[]; };
 type EmployerForm = {
   legalName: string;
   nationalId: string;
@@ -87,6 +91,11 @@ const emptyEmployerForm: EmployerForm = {
   address: "",
 };
 
+function makeWageRowDraft(sourceRowNumber=1):WageRowDraft{return {localId:crypto.randomUUID(),sourceRowNumber,jobGroup:"",baseSeniorityRate:"",jobWageRial:"",seniorityPoints:"",rowMultiplier:"",rowBaseSalaryRial:""};}
+function makeWageVersionDraft():WageVersionDraft{return {versionLabel:"",effectiveFromJalali:"",multiplier:"",baseSalaryRial:"",rows:[makeWageRowDraft()]};}
+function hundredthsInput(value:number|null):string{if(value===null||value===undefined)return "";const whole=Math.floor(value/100),fraction=value%100;return fraction?`${whole}.${String(fraction).padStart(2,"0").replace(/0+$/,"")}`:String(whole);}
+function isoJalaliInput(value:string):string{const date=new Date(`${value}T00:00:00Z`);if(Number.isNaN(date.getTime()))return "";const parts=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"UTC"}).formatToParts(date);const get=(type:string)=>normalizeDigits(parts.find(x=>x.type===type)?.value??"");return `${get("year")}/${get("month").padStart(2,"0")}/${get("day").padStart(2,"0")}`;}
+function wageNumber(value:string):string{return normalizeDigits(value.trim()).replace(/[٬,]/g,"").replace(/٫/g,".");}
 function formatEffectiveDate(value: string): string {
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return value;
@@ -182,6 +191,13 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   const [isUpdatingEmployer, setIsUpdatingEmployer] = useState(false);
   const [editError, setEditError] = useState("");
   const [editFeedback, setEditFeedback] = useState("");
+  const [autoLoadedEmployerId,setAutoLoadedEmployerId]=useState<string|null>(null);
+  const [creatingWage,setCreatingWage]=useState(false);
+  const [editingWageId,setEditingWageId]=useState<string|null>(null);
+  const [wageDraft,setWageDraft]=useState<WageVersionDraft>(makeWageVersionDraft);
+  const [savingWage,setSavingWage]=useState(false);
+  const [wageError,setWageError]=useState("");
+  const [wageFeedback,setWageFeedback]=useState("");
 
   const [parsedFile, setParsedFile] = useState<ParsedEmployerWorkbook | null>(null);
   const [parseError, setParseError] = useState("");
@@ -341,7 +357,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     }
   }
 
-  async function loadVersionDetails(employerId: string, versionId: string, toggle = false) {
+  async function loadVersionDetails(employerId: string, versionId: string, toggle = false, force = false) {
     if (toggle && expandedVersionId === versionId) {
       setExpandedVersionId(null);
       setVersionDetailError("");
@@ -349,7 +365,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     }
     setExpandedVersionId(versionId);
     setVersionDetailError("");
-    if (versionDetails[versionId]) return;
+    if (versionDetails[versionId] && !force) return;
 
     setLoadingVersionId(versionId);
     try {
@@ -368,16 +384,41 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
 
 
   useEffect(() => {
-    if (view !== "detail" || !selectedEmployerId || isLoading) return;
-    const currentEmployer = employers.find((item) => item.id === selectedEmployerId);
-    if (!currentEmployer) return;
-    setEditingEmployerId(null);
-    setExpandedVersionId(currentEmployer.versions[0]?.id ?? null);
-    setVersionDetailError("");
-    if (currentEmployer.versions[0]) {
-      void loadVersionDetails(currentEmployer.id, currentEmployer.versions[0].id);
-    }
-  }, [view, selectedEmployerId, employers, isLoading]);
+    if(view!=="detail"){setAutoLoadedEmployerId(null);return;}
+    if(!selectedEmployerId||isLoading||autoLoadedEmployerId===selectedEmployerId)return;
+    const employer=employers.find(item=>item.id===selectedEmployerId);if(!employer)return;
+    setAutoLoadedEmployerId(selectedEmployerId);setEditingEmployerId(null);setCreatingWage(false);setEditingWageId(null);
+    setExpandedVersionId(employer.versions[0]?.id??null);setVersionDetailError("");
+    if(employer.versions[0])void loadVersionDetails(employer.id,employer.versions[0].id);
+  },[view,selectedEmployerId,employers,isLoading,autoLoadedEmployerId]);
+
+  function beginNewWage(){setCreatingWage(true);setEditingWageId(null);setWageDraft(makeWageVersionDraft());setWageError("");setWageFeedback("");}
+  function beginEditWage(detail:EmployerVersionDetail){setCreatingWage(false);setEditingWageId(detail.version.version_id);setWageDraft({versionLabel:detail.version.version_label,effectiveFromJalali:isoJalaliInput(detail.version.effective_from),multiplier:detail.version.multiplier_decimal??"",baseSalaryRial:hundredthsInput(detail.version.base_salary_rial_hundredths),rows:detail.rows.map(row=>({localId:row.id,sourceRowNumber:row.source_row_number,jobGroup:String(row.job_group),baseSeniorityRate:hundredthsInput(row.base_seniority_rate_hundredths),jobWageRial:hundredthsInput(row.job_wage_rial_hundredths),seniorityPoints:row.seniority_points===null?"":String(row.seniority_points),rowMultiplier:row.row_multiplier_decimal??"",rowBaseSalaryRial:hundredthsInput(row.row_base_salary_rial_hundredths)}))});setWageError("");setWageFeedback("");}
+  function updateWageRow(localId:string,field:keyof Omit<WageRowDraft,"localId"|"sourceRowNumber">,value:string){setWageDraft(current=>({...current,rows:current.rows.map(row=>row.localId===localId?{...row,[field]:value}:row)}));}
+  async function submitWageVersion(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!pageEmployer)return;setSavingWage(true);setWageError("");setWageFeedback("");
+    try{
+      const year=normalizeDigits(wageDraft.versionLabel.trim()),jalali=normalizeDigits(wageDraft.effectiveFromJalali.trim()).replace(/[-.]/g,"/"),effective=jalaliDateToIso(jalali);
+      if(!/^\\d{4}$/.test(year)||!effective||jalali.slice(0,4)!==year)throw new Error("سال و تاریخ شروع اعتبار را درست وارد کنید؛ مانند ۱۴۰۴/۰۱/۰۱.");
+      if(!wageDraft.rows.length)throw new Error("جدول باید دست‌کم یک ردیف داشته باشد.");
+      const pattern=/^(?:0|[1-9][0-9]{0,12})(?:\\.[0-9]{1,2})?$/;
+      const rows=wageDraft.rows.map((row,index)=>{const group=Number(normalizeDigits(row.jobGroup.trim())),wage=wageNumber(row.jobWageRial),seniority=wageNumber(row.baseSeniorityRate),pointsText=normalizeDigits(row.seniorityPoints.trim()),points=pointsText===""?null:Number(pointsText),multiplier=wageNumber(row.rowMultiplier),base=wageNumber(row.rowBaseSalaryRial);
+        if(!Number.isInteger(group)||group<=0)throw new Error(`شماره گروه در ردیف ${index+1} معتبر نیست.`);
+        if(!pattern.test(wage)||Number(wage)<=0)throw new Error(`مزد شغل ردیف ${index+1} باید بیشتر از صفر باشد.`);
+        if(seniority&&!pattern.test(seniority)||multiplier&&!pattern.test(multiplier)||base&&!pattern.test(base))throw new Error(`مقادیر عددی ردیف ${index+1} معتبر نیست.`);
+        if(points!==null&&(!Number.isInteger(points)||points<0))throw new Error(`امتیاز سنوات ردیف ${index+1} معتبر نیست.`);
+        return {sourceRowNumber:row.sourceRowNumber||index+1,jobGroup:group,baseSeniorityRate:seniority||null,jobWageRial:wage,seniorityPoints:points,rowMultiplier:multiplier||null,rowBaseSalaryRial:base||null};});
+      if(new Set(rows.map(row=>row.jobGroup)).size!==rows.length)throw new Error("شماره گروه‌های شغلی نباید تکراری باشند.");
+      const multiplier=wageNumber(wageDraft.multiplier),baseSalaryRial=wageNumber(wageDraft.baseSalaryRial);
+      if(multiplier&&!pattern.test(multiplier)||baseSalaryRial&&!pattern.test(baseSalaryRial))throw new Error("ضریب یا مزد مبنای جدول معتبر نیست.");
+      const editing=Boolean(editingWageId),url=editing?`/api/employers/${pageEmployer.id}/versions/${editingWageId}`:`/api/employers/${pageEmployer.id}/versions`;
+      const response=await fetch(url,{method:editing?"PUT":"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({versionLabel:year,effectiveFromJalali:jalali,multiplier:multiplier||null,baseSalaryRial:baseSalaryRial||null,rows})});
+      if(!response.ok)throw new Error(await readError(response));
+      const body=await response.json() as {versionId:string;versionLabel:string};
+      setCreatingWage(false);setEditingWageId(null);setExpandedVersionId(body.versionId);setWageDraft(makeWageVersionDraft());
+      setWageFeedback(editing?`جدول سال ${body.versionLabel} ذخیره شد و نیازمند بازبینی مجدد است.`:`جدول سال ${body.versionLabel} ثبت شد.`);
+      await refreshEmployers();await loadVersionDetails(pageEmployer.id,body.versionId,false,true);
+    }catch(error){setWageError(error instanceof Error?error.message:"ذخیره جدول مزد انجام نشد.");}finally{setSavingWage(false);}
+  }
 
   function startEditingEmployer(employer: EmployerRecord) {
     setEditingEmployerId(employer.id);
@@ -489,6 +530,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     );
     setConfirmMismatch(false);
   }
+
+  const activeWageDetail=expandedVersionId?versionDetails[expandedVersionId]:undefined;
 
   return (
     <div className="employers-layout">
@@ -622,92 +665,38 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                           <div className="employer-detail-wide"><span>نشانی</span><strong>{pageEmployer.address || "ثبت نشده"}</strong></div>
                         </div>
                         <div className="employer-detail-versions">
-                          <strong>نسخه‌های اطلاعات مزد و تاریخ اعتبار</strong>
-                          {pageEmployer.versions.length === 0 ? (
-                            <small>هنوز نسخه‌ای برای این کارفرما وارد نشده است.</small>
-                          ) : (
-                            <div className="employer-version-table">
-                              {pageEmployer.versions.map((version) => (
-                                <button
-                                  className={`employer-version-row employer-version-select ${expandedVersionId === version.id ? "employer-version-selected" : ""}`}
-                                  type="button"
-                                  key={version.id}
-                                  aria-expanded={expandedVersionId === version.id}
-                                  onClick={() => void loadVersionDetails(pageEmployer.id, version.id, true)}
-                                >
-                                  <strong>نسخه {version.version_label}</strong>
-                                  <span>از {formatEffectiveDate(version.effective_from)}</span>
-                                  <span>{version.row_count} ردیف گروه</span>
-                                  <span>ضریب: {formatDecimal(version.multiplier_decimal)}</span>
-                                  <span>{version.status === "APPROVED" ? "تأییدشده" : version.status === "RETIRED" ? "بایگانی‌شده" : version.status === "UNDER_REVIEW" ? "در حال بررسی" : "پیش‌نویس"}</span>
-                                  <span className="employer-version-open-label">{expandedVersionId === version.id ? "بستن جدول" : "نمایش جدول"}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                          <div className="employer-years-heading"><strong>سال‌های جدول مزد</strong>{isAdmin&&<button className="primary-button employer-add-year-button" type="button" onClick={beginNewWage}>＋ افزودن سال</button>}</div>
+                          {pageEmployer.versions.length>0?<div className="employer-year-tabs" role="tablist" aria-label="سال‌های جدول مزد">{pageEmployer.versions.map(version=><button key={version.id} type="button" role="tab" aria-selected={expandedVersionId===version.id} className={`employer-year-tab ${expandedVersionId===version.id?"employer-year-tab-active":""}`} onClick={()=>{setCreatingWage(false);setEditingWageId(null);setExpandedVersionId(version.id);setVersionDetailError("");void loadVersionDetails(pageEmployer.id,version.id);}}><strong>{version.version_label}</strong><small>{new Intl.NumberFormat("fa-IR").format(version.row_count)} گروه</small></button>)}</div>:<p className="employer-catalog-empty">برای این کارفرما جدولی ثبت نشده است. نخستین سال را دستی وارد کنید.</p>}
                         </div>
-
-                        {expandedVersionId && pageEmployer.versions.some((version) => version.id === expandedVersionId) && (
-                          <div className="employer-version-detail">
-                            {loadingVersionId === expandedVersionId && (
-                              <div className="inline-loading">در حال دریافت جدول مزد و اطلاعات شغلی این نسخه...</div>
-                            )}
-                            {versionDetailError && (
-                              <div className="form-error inline-error" role="alert">{versionDetailError}</div>
-                            )}
-                            {versionDetails[expandedVersionId] && (
-                              <>
-                                <div className="employer-wage-heading">
-                                  <div>
-                                    <strong>جدول مزد گروه‌های شغلی · نسخه {versionDetails[expandedVersionId].version.version_label}</strong>
-                                    <small>
-                                      تاریخ اجرا: {formatEffectiveDate(versionDetails[expandedVersionId].version.effective_from)}
-                                      {versionDetails[expandedVersionId].version.source_sheet_name ? ` · شیت: ${versionDetails[expandedVersionId].version.source_sheet_name}` : ""}
-                                      {versionDetails[expandedVersionId].version.source_filename ? ` · فایل: ${versionDetails[expandedVersionId].version.source_filename}` : ""}
-                                    </small>
-                                  </div>
-                                  <span className="employer-unit-note">ارقام ریال در روز</span>
-                                </div>
-
-                                <div className="employer-wage-summary">
-                                  <div><span>ضریب ریالی جدول مزد</span><strong>{formatDecimal(versionDetails[expandedVersionId].version.multiplier_decimal)}</strong></div>
-                                  <div><span>مزد مبنای روزانه</span><strong>{formatRialHundredths(versionDetails[expandedVersionId].version.base_salary_rial_hundredths)} ریال</strong></div>
-                                  <div><span>تعداد گروه‌های ثبت‌شده</span><strong>{new Intl.NumberFormat("fa-IR").format(versionDetails[expandedVersionId].rows.length)}</strong></div>
-                                  <div><span>وضعیت بازبینی اطلاعات مزد</span><strong>{versionDetails[expandedVersionId].version.review_status === "VERIFIED" ? "تأیید کارشناسی" : versionDetails[expandedVersionId].version.review_status === "REJECTED" ? "ردشده" : "نیازمند بررسی"}</strong></div>
-                                </div>
-
-                                {versionDetails[expandedVersionId].rows.length > 0 ? (
-                                  <div className="employer-wage-table-scroll">
-                                    <table className="employer-wage-data-table">
-                                      <thead>
-                                        <tr>
-                                          <th>گروه</th>
-                                          <th>نرخ پایه سنوات روزانه</th>
-                                          <th>مزد شغل روزانه</th>
-                                          <th>امتیاز ثبت‌شده</th>
-                                          <th>ضریب ردیف</th>
-                                          <th>مزد مبنای روزانه</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {versionDetails[expandedVersionId].rows.map((row) => (
-                                          <tr key={row.id}>
-                                            <td>{new Intl.NumberFormat("fa-IR").format(row.job_group)}</td>
-                                            <td>{formatRialHundredths(row.base_seniority_rate_hundredths)}</td>
-                                            <td><strong>{formatRialHundredths(row.job_wage_rial_hundredths)}</strong></td>
-                                            <td>{row.seniority_points === null ? "—" : new Intl.NumberFormat("fa-IR").format(row.seniority_points)}</td>
-                                            <td>{formatDecimal(row.row_multiplier_decimal || versionDetails[expandedVersionId].version.multiplier_decimal)}</td>
-                                            <td>{formatRialHundredths(row.row_base_salary_rial_hundredths ?? versionDetails[expandedVersionId].version.base_salary_rial_hundredths)}</td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                ) : (
-                                  <div className="question-empty">برای این نسخه، ردیف جدول مزد ثبت نشده است.</div>
-                                )}
-
-                                <div className="employer-job-catalog">
+                        {wageFeedback&&<div className="form-success" role="status">{wageFeedback}</div>}{wageError&&<div className="form-error inline-error" role="alert">{wageError}</div>}
+                        {(creatingWage||editingWageId===expandedVersionId)&&isAdmin&&<form className="employer-wage-editor-form" onSubmit={event=>void submitWageVersion(event)}>
+                          <div className="employer-wage-editor-heading"><strong>{creatingWage?"ثبت دستی جدول مزد سال جدید":`ویرایش جدول مزد سال ${wageDraft.versionLabel}`}</strong><small>مبالغ را به ریال در روز وارد کنید. پس از ویرایش، نسخه نیازمند بازبینی مجدد خواهد بود.</small></div>
+                          <div className="employer-wage-editor-meta">
+                            <label>سال شمسی<input value={wageDraft.versionLabel} onChange={e=>setWageDraft({...wageDraft,versionLabel:e.target.value})} maxLength={4} readOnly={Boolean(editingWageId)} required /></label>
+                            <label>تاریخ شروع اعتبار<input value={wageDraft.effectiveFromJalali} onChange={e=>setWageDraft({...wageDraft,effectiveFromJalali:e.target.value})} placeholder="۱۴۰۴/۰۱/۰۱" required /></label>
+                            <label>ضریب ریالی جدول<input value={wageDraft.multiplier} onChange={e=>setWageDraft({...wageDraft,multiplier:e.target.value})} inputMode="decimal" /></label>
+                            <label>مزد مبنای روزانه (ریال)<input value={wageDraft.baseSalaryRial} onChange={e=>setWageDraft({...wageDraft,baseSalaryRial:e.target.value})} inputMode="decimal" /></label>
+                          </div>
+                          <div className="employer-wage-table-scroll"><table className="employer-wage-data-table employer-wage-edit-table"><thead><tr><th>گروه</th><th>نرخ پایه سنوات</th><th>مزد شغل روزانه</th><th>امتیاز سنوات</th><th>ضریب ردیف</th><th>مزد مبنای روزانه</th><th>عملیات</th></tr></thead><tbody>
+                            {wageDraft.rows.map(row=><tr key={row.localId}>
+                              <td><input aria-label="شماره گروه" value={row.jobGroup} onChange={e=>updateWageRow(row.localId,"jobGroup",e.target.value)} required /></td>
+                              <td><input aria-label="نرخ پایه سنوات" value={row.baseSeniorityRate} onChange={e=>updateWageRow(row.localId,"baseSeniorityRate",e.target.value)} inputMode="decimal" /></td>
+                              <td><input aria-label="مزد شغل روزانه" value={row.jobWageRial} onChange={e=>updateWageRow(row.localId,"jobWageRial",e.target.value)} inputMode="decimal" required /></td>
+                              <td><input aria-label="امتیاز سنوات" value={row.seniorityPoints} onChange={e=>updateWageRow(row.localId,"seniorityPoints",e.target.value)} /></td>
+                              <td><input aria-label="ضریب ردیف" value={row.rowMultiplier} onChange={e=>updateWageRow(row.localId,"rowMultiplier",e.target.value)} inputMode="decimal" /></td>
+                              <td><input aria-label="مزد مبنای روزانه ردیف" value={row.rowBaseSalaryRial} onChange={e=>updateWageRow(row.localId,"rowBaseSalaryRial",e.target.value)} inputMode="decimal" /></td>
+                              <td><button type="button" className="employer-remove-wage-row" onClick={()=>setWageDraft(current=>({...current,rows:current.rows.filter(item=>item.localId!==row.localId)}))}>حذف</button></td>
+                            </tr>)}
+                          </tbody></table></div>
+                          <div className="employer-wage-editor-footer"><button className="secondary-button" type="button" onClick={()=>setWageDraft(current=>({...current,rows:[...current.rows,makeWageRowDraft(current.rows.length+1)]}))}>＋ افزودن ردیف</button><div className="form-actions"><button className="secondary-button" type="button" disabled={savingWage} onClick={()=>{setCreatingWage(false);setEditingWageId(null);setWageError("");}}>انصراف</button><button className="primary-button" type="submit" disabled={savingWage||!wageDraft.rows.length}>{savingWage?"در حال ذخیره...":"ذخیره جدول"}</button></div></div>
+                        </form>}
+                        {expandedVersionId&&pageEmployer.versions.some(v=>v.id===expandedVersionId)&&<div className="employer-version-detail">
+                          {loadingVersionId===expandedVersionId&&<div className="inline-loading">در حال دریافت جدول مزد...</div>}
+                          {versionDetailError&&<div className="form-error inline-error" role="alert">{versionDetailError}</div>}
+                          {activeWageDetail&&<><div className="employer-wage-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}{activeWageDetail.version.source_sheet_name?` · شیت: ${activeWageDetail.version.source_sheet_name}`:""}{activeWageDetail.version.source_filename?` · فایل: ${activeWageDetail.version.source_filename}`:""}</small></div><div className="employer-wage-heading-actions"><span className="employer-unit-note">ارقام ریال در روز</span>{isAdmin&&!editingWageId&&!creatingWage&&<button className="employer-edit-button" type="button" onClick={()=>beginEditWage(activeWageDetail)}>ویرایش جدول</button>}</div></div>
+                          {!editingWageId&&!creatingWage&&<><div className="employer-wage-summary"><div><span>ضریب ریالی جدول مزد</span><strong>{formatDecimal(activeWageDetail.version.multiplier_decimal)}</strong></div><div><span>مزد مبنای روزانه</span><strong>{formatRialHundredths(activeWageDetail.version.base_salary_rial_hundredths)} ریال</strong></div><div><span>تعداد گروه‌ها</span><strong>{new Intl.NumberFormat("fa-IR").format(activeWageDetail.rows.length)}</strong></div><div><span>وضعیت بازبینی</span><strong>{activeWageDetail.version.review_status==="VERIFIED"?"تأیید کارشناسی":activeWageDetail.version.review_status==="REJECTED"?"ردشده":"نیازمند بررسی"}</strong></div></div>
+                          {activeWageDetail.rows.length>0?<div className="employer-wage-table-scroll"><table className="employer-wage-data-table"><thead><tr><th>گروه</th><th>نرخ پایه سنوات</th><th>مزد شغل روزانه</th><th>امتیاز سنوات</th><th>ضریب ردیف</th><th>مزد مبنای روزانه</th></tr></thead><tbody>{activeWageDetail.rows.map(row=><tr key={row.id}><td>{new Intl.NumberFormat("fa-IR").format(row.job_group)}</td><td>{formatRialHundredths(row.base_seniority_rate_hundredths)}</td><td><strong>{formatRialHundredths(row.job_wage_rial_hundredths)}</strong></td><td>{row.seniority_points===null?"—":new Intl.NumberFormat("fa-IR").format(row.seniority_points)}</td><td>{formatDecimal(row.row_multiplier_decimal||activeWageDetail.version.multiplier_decimal)}</td><td>{formatRialHundredths(row.row_base_salary_rial_hundredths??activeWageDetail.version.base_salary_rial_hundredths)}</td></tr>)}</tbody></table></div>:<div className="question-empty">برای این نسخه ردیفی ثبت نشده است.</div>}</>}
+                        <div className="employer-job-catalog">
                                   <div className="employer-wage-heading">
                                     <div><strong>فهرست عناوین شغلی و شرح وظایف</strong><small>این اطلاعات جدا از جدول مزد گروه‌ها نگهداری می‌شود.</small></div>
                                   </div>
