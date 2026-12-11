@@ -18,4 +18,14 @@ describe("export document helpers", () => {
     expect(paginateRows([1, 2], 0)).toEqual([[1], [2]]);
     expect(paginateRows([], 10)).toEqual([[]]);
   });
+  it("keeps all report rows and moves long descriptions to the next page as whole rows", () => {
+    const rows = Array.from({ length: 50 }, (_, index) => ({ id: index, description: "شرح وظایف ".repeat(index % 12 + 1) }));
+    const columns = [
+      { width: 12, value: (row: typeof rows[number]) => row.id },
+      { width: 48, value: (row: typeof rows[number]) => row.description },
+    ];
+    const pages = paginateReportRows(rows, columns, "portrait");
+    expect(pages.flat().map((row) => row.id)).toEqual(rows.map((row) => row.id));
+    expect(pages.every((page) => page.length > 0)).toBe(true);
+  });
 });

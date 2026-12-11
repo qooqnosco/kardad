@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import {
   downloadPagesAsPdf,
   exportTableToExcel,
-  paginateRows,
+  paginateReportRows,
   type ExcelTableExportPayload,
   type PageOrientation,
 } from "./exportDocuments";
@@ -82,8 +82,8 @@ function ExportReportModal<Row>({
     [columns, selectedKeys],
   );
   const pageRows = useMemo(
-    () => paginateRows(rows, orientation === "portrait" ? 18 : 14),
-    [rows, orientation],
+    () => paginateReportRows(rows, visibleColumns, orientation),
+    [rows, visibleColumns, orientation],
   );
   const timestamp = useMemo(
     () => new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", {
@@ -146,6 +146,7 @@ function ExportReportModal<Row>({
     <article
       className="report-print-page"
       data-report-page="true"
+      data-orientation={orientation}
       key={"page-" + pageIndex}
       style={{ width: pageWidth + "px", height: pageHeight + "px" }}
       dir="rtl"
@@ -161,6 +162,11 @@ function ExportReportModal<Row>({
 
       {visibleColumns.length > 0 ? (
         <table className="report-page-table">
+          <colgroup>
+            {visibleColumns.map((column) => (
+              <col key={column.key} style={{ width: ((column.width || 18) / visibleColumns.reduce((sum, item) => sum + (item.width || 18), 0) * 100) + "%" }} />
+            ))}
+          </colgroup>
           <thead>
             <tr>{visibleColumns.map((column) => <th key={column.key}>{column.label}</th>)}</tr>
           </thead>
