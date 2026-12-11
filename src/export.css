@@ -96,3 +96,11 @@
   .export-primary-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .export-primary-actions button { width: 100%; }
 }
+
+.employer-list-heading-actions,.admin-users-heading-actions,.case-list-heading-actions {
+  display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px;
+}
+.employer-wage-heading-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 720px) {
+  .employer-list-heading-actions,.admin-users-heading-actions,.case-list-heading-actions { width: 100%; justify-content: flex-start; }
+}

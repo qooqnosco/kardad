@@ -8,6 +8,7 @@ import {
   type ParsedEmployerWorkbook,
   type ParsedEmployerSheet,
 } from "./employer-workbook";
+import { ExportReportButton, type ExportColumn } from "./ExportReportModal";
 
 type EmployerVersion = {
   id: string;
@@ -31,6 +32,19 @@ type EmployerRecord = {
   status: string;
   versions: EmployerVersion[];
 };
+
+const employerExportColumns: ExportColumn<EmployerRecord>[] = [
+  { key: "legal_name", label: "نام کارفرما", width: 30, value: (item) => item.legal_name },
+  { key: "national_id", label: "شناسه ملی", width: 20, value: (item) => item.national_id || "—" },
+  { key: "registration_number", label: "شماره ثبت", width: 18, value: (item) => item.registration_number || "—" },
+  { key: "employer_type", label: "نوع کارفرما", width: 20, value: (item) => item.employer_type || "ثبت نشده" },
+  { key: "province", label: "استان", width: 16, value: (item) => item.province || "—" },
+  { key: "city", label: "شهر", width: 16, value: (item) => item.city || "—" },
+  { key: "address", label: "نشانی", width: 34, value: (item) => item.address || "—" },
+  { key: "status", label: "وضعیت", width: 14, value: (item) => item.status === "ACTIVE" ? "فعال" : item.status === "INACTIVE" ? "غیرفعال" : "در بررسی" },
+  { key: "versions", label: "نسخه‌های جدول مزد", width: 26, value: (item) => item.versions.map((version) => version.version_label).join("، ") || "ندارد" },
+  { key: "version_count", label: "تعداد نسخه‌ها", width: 14, value: (item) => item.versions.length },
+];
 
 
 type EmployerWageRowRecord = {
@@ -683,11 +697,17 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
               <h2>فهرست کارفرمایان</h2>
               <p>برای مشاهده مشخصات و جدول مزد، نام کارفرما را انتخاب کنید.</p>
             </div>
-            {isAdmin && (
-              <button className="primary-button action-import" type="button" onClick={openWorkbookPicker} disabled={isParsing || isImporting}>
-                ورود دفترچه و جدول مزد از Excel
-              </button>
-            )}
+            <div className="employer-list-heading-actions">
+              {filteredEmployers.length > 0 && <ExportReportButton
+                title="فهرست کارفرمایان" filenameBase="فهرست_کارفرمایان" defaultOrientation="landscape"
+                rows={filteredEmployers} columns={employerExportColumns} buttonLabel="خروجی فهرست"
+              />}
+              {isAdmin && (
+                <button className="primary-button action-import" type="button" onClick={openWorkbookPicker} disabled={isParsing || isImporting}>
+                  ورود دفترچه و جدول مزد از Excel
+                </button>
+              )}
+            </div>
           </div>
           {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
           {employerListError && <div className="form-error inline-error" role="alert">{employerListError}</div>}
@@ -1041,12 +1061,40 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                         {expandedVersionId&&pageEmployer.versions.some(v=>v.id===expandedVersionId)&&<div className="employer-version-detail">
                           {loadingVersionId===expandedVersionId&&<div className="inline-loading">در حال دریافت جدول مزد...</div>}
                           {versionDetailError&&<div className="form-error inline-error" role="alert">{versionDetailError}</div>}
-                          {activeWageDetail && (<><div className="employer-wage-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}</small></div><div className="employer-wage-heading-actions">{isAdmin&&!editingWageId&&!creatingWage&&<button className="employer-edit-button action-edit" type="button" onClick={()=>beginEditWage(activeWageDetail)}>ویرایش جدول</button>}</div></div>
+                          {activeWageDetail && (<><div className="employer-wage-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}</small></div><div className="employer-wage-heading-actions">
+                            {activeWageDetail.rows.length > 0 && <ExportReportButton
+                              title={"جدول مزد گروه‌های شغلی سال " + activeWageDetail.version.version_label}
+                              filenameBase={"جدول_مزد_" + pageEmployer.legal_name + "_" + activeWageDetail.version.version_label}
+                              defaultOrientation="landscape" rows={activeWageDetail.rows}
+                              columns={[
+                                { key: "job_group", label: "گروه", width: 12, value: (row) => new Intl.NumberFormat("fa-IR").format(row.job_group) },
+                                { key: "base_seniority", label: "نرخ پایه سنوات", width: 22, value: (row) => formatRialHundredths(row.base_seniority_rate_hundredths) },
+                                { key: "job_wage", label: "مزد شغل روزانه", width: 22, value: (row) => formatRialHundredths(row.job_wage_rial_hundredths) },
+                                { key: "seniority_points", label: "امتیاز سنوات", width: 16, value: (row) => row.seniority_points === null ? "—" : new Intl.NumberFormat("fa-IR").format(row.seniority_points) },
+                                { key: "row_base_salary", label: "مزد مبنای روزانه", width: 24, value: (row) => formatRialHundredths(row.row_base_salary_rial_hundredths ?? activeWageDetail.version.base_salary_rial_hundredths) },
+                              ]}
+                              buttonLabel="خروجی جدول"
+                            />}
+                            {isAdmin&&!editingWageId&&!creatingWage&&<button className="employer-edit-button action-edit" type="button" onClick={()=>beginEditWage(activeWageDetail)}>ویرایش جدول</button>}
+                          </div></div>
                           {!editingWageId&&!creatingWage&&<><div className="employer-wage-summary"><div><span>ضریب ریالی جدول مزد</span><strong>{formatDecimal(activeWageDetail.version.multiplier_decimal)}</strong></div><div><span>مزد مبنای روزانه</span><strong>{formatRialHundredths(activeWageDetail.version.base_salary_rial_hundredths)} ریال</strong></div><div><span>تعداد گروه‌ها</span><strong>{new Intl.NumberFormat("fa-IR").format(activeWageDetail.rows.length)}</strong></div><div><span>وضعیت بازبینی</span><strong>{activeWageDetail.version.review_status==="VERIFIED"?"تأیید کارشناسی":activeWageDetail.version.review_status==="REJECTED"?"ردشده":"نیازمند بررسی"}</strong></div></div>
                           {activeWageDetail.rows.length>0?<div className="employer-wage-table-scroll"><table className="employer-wage-data-table"><thead><tr><th>گروه</th><th>نرخ پایه سنوات</th><th>مزد شغل روزانه</th><th>امتیاز سنوات</th><th>مزد مبنای روزانه</th></tr></thead><tbody>{activeWageDetail.rows.map(row=><tr key={row.id}><td>{new Intl.NumberFormat("fa-IR").format(row.job_group)}</td><td>{formatRialHundredths(row.base_seniority_rate_hundredths)}</td><td><strong>{formatRialHundredths(row.job_wage_rial_hundredths)}</strong></td><td>{row.seniority_points===null?"—":new Intl.NumberFormat("fa-IR").format(row.seniority_points)}</td><td>{formatRialHundredths(row.row_base_salary_rial_hundredths??activeWageDetail.version.base_salary_rial_hundredths)}</td></tr>)}</tbody></table></div>:<div className="question-empty">برای این نسخه ردیفی ثبت نشده است.</div>}</>}
                         <div className="employer-job-catalog">
                                   <div className="employer-wage-heading">
                                     <div><strong>فهرست عناوین شغلی و شرح وظایف</strong><small>این اطلاعات جدا از جدول مزد گروه‌ها نگهداری می‌شود.</small></div>
+                                    {versionDetails[expandedVersionId].jobs.length > 0 && <ExportReportButton
+                                      title={"فهرست عناوین شغلی " + activeWageDetail.version.version_label}
+                                      filenameBase={"عناوین_شغلی_" + pageEmployer.legal_name}
+                                      defaultOrientation="landscape" rows={versionDetails[expandedVersionId].jobs}
+                                      columns={[
+                                        { key: "job_code", label: "کد شغل", width: 16, value: (job) => job.job_code || "—" },
+                                        { key: "job_title", label: "عنوان شغل", width: 28, value: (job) => job.job_title },
+                                        { key: "job_group", label: "گروه", width: 12, value: (job) => job.job_group === null ? "—" : new Intl.NumberFormat("fa-IR").format(job.job_group) },
+                                        { key: "duties", label: "شرح وظایف", width: 48, value: (job) => job.duties || "ثبت نشده" },
+                                        { key: "review_status", label: "وضعیت بررسی", width: 18, value: (job) => job.review_status === "VERIFIED" ? "تأییدشده" : job.review_status === "REJECTED" ? "ردشده" : "نیازمند بررسی" },
+                                      ]}
+                                      buttonLabel="خروجی مشاغل"
+                                    />}
                                   </div>
                                   {versionDetails[expandedVersionId].jobs.length > 0 ? (
                                     <div className="employer-wage-table-scroll">

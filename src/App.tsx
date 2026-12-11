@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { createLoginProof, derivePasswordMaterial } from "./password";
 import { EmployersPanel } from "./EmployersPanel";
+import { ExportReportButton } from "./ExportReportModal";
 
 const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
@@ -588,7 +589,20 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
             <h2>کاربران سامانه</h2>
             <p>{users.length} حساب ثبت‌شده</p>
           </div>
-          <button className="text-button action-refresh" type="button" onClick={() => void refresh()} disabled={isLoading}>بروزرسانی</button>
+          <div className="admin-users-heading-actions">
+            {users.length > 0 && <ExportReportButton
+              title="فهرست کاربران سامانه" filenameBase="فهرست_کاربران" defaultOrientation="landscape"
+              rows={users}
+              columns={[
+                { key: "displayName", label: "نام و نام خانوادگی", width: 24, value: (item) => item.displayName },
+                { key: "email", label: "رایانامه", width: 28, value: (item) => item.email || "—" },
+                { key: "mobile", label: "شماره همراه", width: 18, value: (item) => item.mobile || "—" },
+                { key: "roles", label: "نقش‌ها", width: 22, value: (item) => item.roles.map((role) => role.title).join("، ") || "بدون نقش" },
+                { key: "status", label: "وضعیت", width: 14, value: (item) => item.status === "ACTIVE" ? "فعال" : item.status },
+              ]}
+            />}
+            <button className="text-button action-refresh" type="button" onClick={() => void refresh()} disabled={isLoading}>بروزرسانی</button>
+          </div>
         </div>
         {isLoading ? <div className="inline-loading">در حال دریافت کاربران...</div> : users.length === 0 ? (
           <div className="question-empty">هنوز حساب کاربری دیگری ایجاد نشده است.</div>
@@ -614,6 +628,18 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
           <div>
             <h2>دعوت‌های فعال</h2>
             <p>پیوندهای استفاده‌نشده که هنوز منقضی نشده‌اند</p>
+            {invitations.length > 0 && <ExportReportButton
+              title="دعوت‌های فعال سامانه" filenameBase="دعوت‌های_فعال" defaultOrientation="landscape"
+              rows={invitations}
+              columns={[
+                { key: "display_name", label: "نام دعوت‌شونده", width: 24, value: (item) => item.display_name },
+                { key: "role", label: "نقش", width: 16, value: (item) => item.role_code === "EXPERT" ? "کارشناس" : "بازبین" },
+                { key: "email", label: "رایانامه", width: 28, value: (item) => item.email || "—" },
+                { key: "mobile", label: "شماره همراه", width: 18, value: (item) => item.mobile || "—" },
+                { key: "expires_at", label: "زمان انقضا", width: 20, value: (item) => formatDate(item.expires_at) },
+                { key: "invited_by", label: "دعوت‌کننده", width: 22, value: (item) => item.invited_by_name },
+              ]}
+            />}
           </div>
         </div>
         {invitations.length === 0 ? (
@@ -1736,11 +1762,27 @@ function App() {
                     <div>
                       <h2>فهرست پرونده‌های قابل دسترسی</h2>
                     </div>
-                    {canCreateCase && (
-                      <button className="primary-button action-create-case" type="button" onClick={() => setIsCreateOpen((value) => !value)}>
-                        {isCreateOpen ? "بستن فرم" : "ثبت پرونده"}
-                      </button>
-                    )}
+                    <div className="case-list-heading-actions">
+                      {cases.length > 0 && <ExportReportButton
+                        title="فهرست پرونده‌های قابل دسترسی" filenameBase="فهرست_پرونده‌ها" defaultOrientation="landscape"
+                        rows={cases}
+                        columns={[
+                          { key: "case_number", label: "شماره پرونده", width: 18, value: (record) => record.case_number },
+                          { key: "authority_name", label: "مرجع رسیدگی", width: 24, value: (record) => record.authority_name },
+                          { key: "authority_branch", label: "شعبه", width: 20, value: (record) => record.authority_branch || "—" },
+                          { key: "case_subject", label: "موضوع پرونده", width: 38, value: (record) => record.case_subject || "—" },
+                          { key: "appointment_date", label: "تاریخ قرار کارشناسی", width: 20, value: (record) => formatDate(record.appointment_date) },
+                          { key: "received_at", label: "تاریخ دریافت", width: 18, value: (record) => formatDate(record.received_at) },
+                          { key: "due_date", label: "مهلت پاسخ", width: 18, value: (record) => formatDate(record.due_date) },
+                          { key: "status", label: "وضعیت", width: 16, value: (record) => statusLabels[record.status] ?? record.status },
+                        ]}
+                      />}
+                      {canCreateCase && (
+                        <button className="primary-button action-create-case" type="button" onClick={() => setIsCreateOpen((value) => !value)}>
+                          {isCreateOpen ? "بستن فرم" : "ثبت پرونده"}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {caseFeedback && <div className="form-success" role="status">{caseFeedback}</div>}
                   {caseError && <div className="form-error inline-error" role="alert">{caseError}</div>}
