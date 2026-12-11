@@ -116,7 +116,7 @@ function formatRialHundredths(value: number | null): string {
 
 function formatDecimal(value: string | null): string {
   if (!value) return "—";
-  return value.replace(/\\./g, "٫").replace(/[0-9]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+  return value.replace(/\./g, "٫").replace(/[0-9]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 }
 
 async function readError(response: Response): Promise<string> {
