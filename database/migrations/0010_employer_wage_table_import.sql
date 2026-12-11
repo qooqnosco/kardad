@@ -1,5 +1,5 @@
 -- Employer-specific wage tables are immutable, year-effective inputs to calculations.
--- Decimal amounts are stored as canonical decimal TEXT to avoid IEEE-754 rounding.
+-- Monetary amounts are stored as integer hundredths of a Rial (Rial × 100), never REAL/FLOAT.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_employers_legal_name_ci
   ON employers(lower(trim(legal_name)));
 
@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS employer_wage_tables (
   currency_code TEXT NOT NULL DEFAULT 'IRR' CHECK (currency_code = 'IRR'),
   amount_unit TEXT NOT NULL DEFAULT 'RIAL_PER_DAY' CHECK (amount_unit = 'RIAL_PER_DAY'),
   multiplier_decimal TEXT,
-  base_salary_rial_decimal TEXT,
+  base_salary_rial_hundredths INTEGER CHECK (base_salary_rial_hundredths IS NULL OR base_salary_rial_hundredths >= 0),
+  amount_scale INTEGER NOT NULL DEFAULT 100 CHECK (amount_scale = 100),
   content_sha256 TEXT NOT NULL CHECK (length(content_sha256) = 64),
   review_status TEXT NOT NULL DEFAULT 'NEEDS_REVIEW'
     CHECK (review_status IN ('NEEDS_REVIEW','VERIFIED','REJECTED')),
@@ -36,11 +37,11 @@ CREATE TABLE IF NOT EXISTS employer_wage_table_rows (
   wage_table_id TEXT NOT NULL REFERENCES employer_wage_tables(id) ON DELETE CASCADE,
   source_row_number INTEGER NOT NULL CHECK (source_row_number > 0),
   job_group INTEGER NOT NULL CHECK (job_group > 0),
-  base_seniority_rate_decimal TEXT,
-  job_wage_rial_decimal TEXT NOT NULL,
+  base_seniority_rate_hundredths INTEGER CHECK (base_seniority_rate_hundredths IS NULL OR base_seniority_rate_hundredths >= 0),
+  job_wage_rial_hundredths INTEGER NOT NULL CHECK (job_wage_rial_hundredths > 0),
   seniority_points INTEGER CHECK (seniority_points IS NULL OR seniority_points >= 0),
   row_multiplier_decimal TEXT,
-  row_base_salary_rial_decimal TEXT,
+  row_base_salary_rial_hundredths INTEGER CHECK (row_base_salary_rial_hundredths IS NULL OR row_base_salary_rial_hundredths >= 0),
   UNIQUE (wage_table_id, job_group)
 );
 CREATE INDEX IF NOT EXISTS idx_employer_wage_rows_group

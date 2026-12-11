@@ -115,7 +115,7 @@ const employerProfileSchema = z.object({
   status: z.enum(["ACTIVE", "INACTIVE", "UNDER_REVIEW"]).optional(),
 }).strict();
 
-const employerWageDecimalSchema = z.string().regex(/^(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,6})?$/).max(24);
+const employerWageDecimalSchema = z.string().regex(/^(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,2})?$/).max(16);
 const employerWageRowSchema = z.object({
   sourceRowNumber: z.number().int().positive().max(100000),
   jobGroup: z.number().int().positive().max(500),
@@ -236,6 +236,16 @@ function jalaliDateToGregorianIso(value: string): string | null {
 function previousIsoDate(value: string): string {
   const time = Date.parse(`${value}T00:00:00.000Z`);
   return new Date(time - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function rialDecimalToHundredths(value: string | null): number | null {
+  if (value === null) return null;
+  const [whole, fraction = ""] = value.split(".");
+  const scaled = BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2));
+  if (scaled > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("Rial amount exceeds the safe integer range.");
+  }
+  return Number(scaled);
 }
 
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
@@ -1754,24 +1764,24 @@ app.post("/api/employers/import", async (c) => {
     statements.push(c.env.DB.prepare(
       `INSERT INTO employer_wage_tables
        (id, handbook_version_id, import_id, source_sheet_name, currency_code, amount_unit,
-        multiplier_decimal, base_salary_rial_decimal, content_sha256, review_status, created_at)
-       VALUES (?, ?, ?, ?, 'IRR', 'RIAL_PER_DAY', ?, ?, ?, 'NEEDS_REVIEW', ?)`,
+        multiplier_decimal, base_salary_rial_hundredths, amount_scale, content_sha256, review_status, created_at)
+       VALUES (?, ?, ?, ?, 'IRR', 'RIAL_PER_DAY', ?, ?, 100, ?, 'NEEDS_REVIEW', ?)`,
     ).bind(
       wageTableId, versionId, importId, sheet.sheetName,
-      sheet.multiplier, sheet.baseSalaryRial, sheet.contentSha256, now,
+      sheet.multiplier, rialDecimalToHundredths(sheet.baseSalaryRial), sheet.contentSha256, now,
     ));
 
     for (const row of sheet.rows) {
       rowCount += 1;
       statements.push(c.env.DB.prepare(
         `INSERT INTO employer_wage_table_rows
-         (id, wage_table_id, source_row_number, job_group, base_seniority_rate_decimal,
-          job_wage_rial_decimal, seniority_points, row_multiplier_decimal, row_base_salary_rial_decimal)
+         (id, wage_table_id, source_row_number, job_group, base_seniority_rate_hundredths,
+          job_wage_rial_hundredths, seniority_points, row_multiplier_decimal, row_base_salary_rial_hundredths)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         crypto.randomUUID(), wageTableId, row.sourceRowNumber, row.jobGroup,
-        row.baseSeniorityRate, row.jobWageRial, row.seniorityPoints,
-        row.rowMultiplier, row.rowBaseSalaryRial,
+        rialDecimalToHundredths(row.baseSeniorityRate), rialDecimalToHundredths(row.jobWageRial)!, row.seniorityPoints,
+        row.rowMultiplier, rialDecimalToHundredths(row.rowBaseSalaryRial),
       ));
     }
   }

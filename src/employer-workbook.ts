@@ -61,9 +61,12 @@ function cellText(value: unknown): string {
 
 function decimalString(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
-  const normalized = normalizeDigits(cellText(value)).replace(/[٬,\s]/g, "");
+  const normalized = normalizeDigits(cellText(value)).replace(/[٬,\s]/g, "").replace(/٫/g, ".");
   const match = normalized.match(/\d+(?:\.\d+)?/);
   if (!match) return null;
+  if ((match[0].split(".")[1]?.length ?? 0) > 2) {
+    throw new Error("دقت ارقام پولی در این فایل بیش از دو رقم اعشار است؛ داده را پیش از ورود بررسی کنید.");
+  }
   const parsed = Number(match[0]);
   if (!Number.isFinite(parsed) || parsed < 0) return null;
   return match[0].replace(/^0+(?=\d)/, "");

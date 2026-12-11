@@ -499,7 +499,7 @@ export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
               <div className="import-integrity-note">
                 <strong>اثر انگشت فایل برای تشخیص ورود تکراری:</strong>
                 <code>{parsedFile.checksumSha256}</code>
-                <small>فایل اصلی در این مرحله جداگانه ذخیره نمی‌شود؛ نام، اثر انگشت و داده‌های استخراج‌شده ثبت می‌شوند. نسخه‌ها با وضعیت «نیازمند بررسی» می‌مانند و تا بازبینی، مبنای محاسبه قطعی نیستند.</small>
+                <small>مبالغ ریالی با مقیاس ۱۰۰ (صدم ریال) و بدون گردکردن ذخیره می‌شوند. فایل اصلی در این مرحله جداگانه ذخیره نمی‌شود؛ نام، اثر انگشت و داده‌های استخراج‌شده ثبت می‌شوند. نسخه‌ها با وضعیت «نیازمند بررسی» می‌مانند و تا بازبینی، مبنای محاسبه قطعی نیستند.</small>
               </div>
               <div className="form-actions">
                 <button className="secondary-button" type="button" onClick={() => { setParsedFile(null); setIncludedSheets([]); setImportError(""); }}>
