@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { createLoginProof, derivePasswordMaterial } from "./password";
+import { EmployersPanel } from "./EmployersPanel";
 
 const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
@@ -1678,11 +1679,15 @@ function App() {
             </section>
           )}
 
+          {active === "employers" && (
+            <EmployersPanel isAdmin={isAdmin} />
+          )}
+
           {active === "users" && (
             <AdminUsersPanel isAdmin={isAdmin} />
           )}
 
-          {active !== "dashboard" && active !== "cases" && active !== "users" && (
+          {active !== "dashboard" && active !== "cases" && active !== "users" && active !== "employers" && (
             <section className="content-card module-placeholder">
               <div className="placeholder-icon" aria-hidden="true">{selectedModule.icon}</div>
               <h2>بخش «{selectedModule.title}» در حال آماده‌سازی است</h2>

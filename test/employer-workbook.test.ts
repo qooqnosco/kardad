@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
+import { jalaliDateToIso, parseEmployerWorkbook } from "../src/employer-workbook";
+
+describe("employer wage workbook import", () => {
+  it("converts Jalali effective dates to Gregorian ISO dates", () => {
+    expect(jalaliDateToIso("1402/01/01")).toBe("2023-03-21");
+    expect(jalaliDateToIso("1404/01/01")).toBe("2025-03-21");
+    expect(jalaliDateToIso("۱۴۰۴/۰۱/۰۱")).toBe("2025-03-21");
+    expect(jalaliDateToIso("1404/13/01")).toBeNull();
+  });
+
+  it("extracts employer, effective year, multiplier and group rows from an xlsx file", async () => {
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ["جدول مزد طرح طبقه بندی مشاغل کارکنان مشمول قانون کار اداره نمونه"],
+      ["قابل اجرا از 1404/01/01"],
+      ["ارقام ریال در روز", null, "ضریب ریالی جدول مزد :", 711.48],
+      [null, "نرخ پایه (سنوات)", "مزد شغل", "گروه", null, null, null],
+      [null, 94000, 3463656, 1, 0, 711.48, 3463656],
+      [null, 94200, 3474328.2, 2, 15, 711.48, 3463656],
+    ]);
+    XLSX.utils.book_append_sheet(workbook, sheet, "1404");
+    const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const parsed = await parseEmployerWorkbook(buffer, "اداره_نمونه.xlsx");
+    expect(parsed.suggestedEmployerName).toBe("اداره نمونه");
+    expect(parsed.sheets).toHaveLength(1);
+    expect(parsed.sheets[0].versionLabel).toBe("1404");
+    expect(parsed.sheets[0].effectiveFrom).toBe("2025-03-21");
+    expect(parsed.sheets[0].multiplier).toBe("711.48");
+    expect(parsed.sheets[0].rows).toHaveLength(2);
+    expect(parsed.sheets[0].rows[1].seniorityPoints).toBe(15);
+    expect(parsed.sheets[0].contentSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(parsed.checksumSha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+  it("uses the effective date year instead of the worksheet tab name", async () => {
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ["جدول مزد طرح طبقه بندی مشاغل کارکنان مشمول قانون کار اداره غله"],
+      ["قابل اجرا از 1402/01/01"],
+      ["ضریب ریالی جدول مزد : 1920.27 ریال"],
+      [null, "نرخ پایه (سنوات)", "مزد شغل", "گروه"],
+      [null, 70000, 1769428, 1],
+    ]);
+    XLSX.utils.book_append_sheet(workbook, sheet, "1401");
+    const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const parsed = await parseEmployerWorkbook(buffer, "اداره_غله.xlsx");
+    expect(parsed.sheets[0].sheetName).toBe("1401");
+    expect(parsed.sheets[0].versionLabel).toBe("1402");
+    expect(parsed.sheets[0].effectiveFrom).toBe("2023-03-21");
+  });
+});

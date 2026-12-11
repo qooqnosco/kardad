@@ -105,6 +105,139 @@ export const createCaseAssignmentSchema = z.object({
   assignmentRole: z.enum(["LEAD_EXPERT", "CONTRIBUTOR", "REVIEWER"]),
 }).strict();
 
+
+const employerProfileSchema = z.object({
+  legalName: z.string().trim().min(2).max(200),
+  nationalId: z.string().trim().max(32).optional(),
+  registrationNumber: z.string().trim().max(80).optional(),
+  employerType: z.string().trim().max(100).optional(),
+  address: z.string().trim().max(1000).optional(),
+  status: z.enum(["ACTIVE", "INACTIVE", "UNDER_REVIEW"]).optional(),
+}).strict();
+
+const employerWageDecimalSchema = z.string().regex(/^(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,6})?$/).max(24);
+const employerWageRowSchema = z.object({
+  sourceRowNumber: z.number().int().positive().max(100000),
+  jobGroup: z.number().int().positive().max(500),
+  baseSeniorityRate: employerWageDecimalSchema.nullable(),
+  jobWageRial: employerWageDecimalSchema,
+  seniorityPoints: z.number().int().nonnegative().max(100000).nullable(),
+  rowMultiplier: employerWageDecimalSchema.nullable(),
+  rowBaseSalaryRial: employerWageDecimalSchema.nullable(),
+}).strict();
+
+const employerWageSheetSchema = z.object({
+  sheetName: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(500),
+  employerNameInSheet: z.string().trim().min(2).max(200).nullable(),
+  versionLabel: z.string().regex(/^\\d{4}$/),
+  effectiveFromJalali: z.string().regex(/^\\d{4}\\/\\d{2}\\/\\d{2}$/),
+  effectiveFrom: z.iso.date(),
+  contentSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  multiplier: employerWageDecimalSchema.nullable(),
+  baseSalaryRial: employerWageDecimalSchema.nullable(),
+  rows: z.array(employerWageRowSchema).min(1).max(500),
+  warnings: z.array(z.string().max(500)).max(100),
+}).strict().superRefine((sheet, ctx) => {
+  if (sheet.versionLabel !== sheet.effectiveFromJalali.slice(0, 4)) {
+    ctx.addIssue({ code: "custom", message: "Version year must match the Jalali effective date.", path: ["versionLabel"] });
+  }
+  const groups = new Set<number>();
+  for (const row of sheet.rows) {
+    if (groups.has(row.jobGroup)) {
+      ctx.addIssue({ code: "custom", message: "Duplicate job group in a sheet.", path: ["rows"] });
+      break;
+    }
+    groups.add(row.jobGroup);
+  }
+});
+
+export const employerImportSchema = z.object({
+  employerId: z.string().uuid().optional(),
+  employer: employerProfileSchema,
+  originalFilename: z.string().trim().min(1).max(255).regex(/\\.xlsx$/i),
+  checksumSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  confirmEmployerMismatch: z.boolean(),
+  sheets: z.array(employerWageSheetSchema).min(1).max(20),
+}).strict().superRefine((input, ctx) => {
+  const years = new Set<string>();
+  const sheetNames = new Set<string>();
+  let totalRows = 0;
+  for (const sheet of input.sheets) {
+    totalRows += sheet.rows.length;
+    if (sheetNames.has(sheet.sheetName)) {
+      ctx.addIssue({ code: "custom", message: "Duplicate sheet name.", path: ["sheets"] });
+      break;
+    }
+    sheetNames.add(sheet.sheetName);
+    if (years.has(sheet.versionLabel)) {
+      ctx.addIssue({ code: "custom", message: "Duplicate effective year in workbook.", path: ["sheets"] });
+      break;
+    }
+    years.add(sheet.versionLabel);
+    const expectedDate = jalaliDateToGregorianIso(sheet.effectiveFromJalali);
+    if (!expectedDate || expectedDate !== sheet.effectiveFrom) {
+      ctx.addIssue({ code: "custom", message: "Gregorian and Jalali effective dates do not match.", path: ["sheets"] });
+      break;
+    }
+  }
+  if (totalRows > 800) {
+    ctx.addIssue({ code: "custom", message: "A workbook may contain at most 800 wage rows in one import.", path: ["sheets"] });
+  }
+});
+
+function normalizeEmployerName(value: string): string {
+  return value.normalize("NFKC")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[\\u0640\\u200c]/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa");
+}
+
+function jalaliDateToGregorianIso(value: string): string | null {
+  const match = value.match(/^(\\d{4})\\/(\\d{2})\\/(\\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1200 || year > 1600 || month < 1 || month > 12 ||
+      day < 1 || day > (month <= 6 ? 31 : 30)) return null;
+
+  const jy = year + 1595;
+  let days = -355668 + 365 * jy + Math.floor(jy / 33) * 8 +
+    Math.floor(((jy % 33) + 3) / 4) + day;
+  days += month < 7 ? (month - 1) * 31 : (month - 7) * 30 + 186;
+  let gy = 400 * Math.floor(days / 146097);
+  days %= 146097;
+  if (days > 36524) {
+    gy += 100 * Math.floor((days - 1) / 36524);
+    days %= 36524;
+    if (days >= 365) days += 1;
+  }
+  gy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    gy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  let gd = days + 1;
+  const leap = gy % 4 === 0 && (gy % 100 !== 0 || gy % 400 === 0);
+  const monthLengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let gm = 1;
+  while (gm <= 12 && gd > monthLengths[gm - 1]) {
+    gd -= monthLengths[gm - 1];
+    gm += 1;
+  }
+  return gm > 12 ? null : `${String(gy).padStart(4, "0")}-${String(gm).padStart(2, "0")}-${String(gd).padStart(2, "0")}`;
+}
+
+function previousIsoDate(value: string): string {
+  const time = Date.parse(`${value}T00:00:00.000Z`);
+  return new Date(time - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
   const result = await db.prepare(
     "SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
@@ -1270,6 +1403,417 @@ app.put("/api/cases/:caseId/questions/:questionId/response", async (c) => {
 
   return c.json({ questionId, status: "ANSWERED", revisionNumber, updatedAt: now });
 });
+
+
+app.get("/api/employers", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  const [employerResult, versionResult] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, legal_name, national_id, registration_number, employer_type, address, status
+       FROM employers ORDER BY legal_name COLLATE NOCASE ASC`,
+    ).all<{
+      id: string; legal_name: string; national_id: string | null;
+      registration_number: string | null; employer_type: string | null;
+      address: string | null; status: string;
+    }>(),
+    c.env.DB.prepare(
+      `SELECT c.employer_id, hv.id, hv.version_label, hv.effective_from, hv.status,
+              wt.multiplier_decimal, wt.content_sha256,
+              (SELECT COUNT(*) FROM employer_wage_table_rows wr WHERE wr.wage_table_id = wt.id) AS row_count
+       FROM employer_job_catalogs c
+       INNER JOIN handbook_versions hv ON hv.catalog_id = c.id
+       LEFT JOIN employer_wage_tables wt ON wt.handbook_version_id = hv.id
+       ORDER BY hv.effective_from DESC, hv.version_label DESC`,
+    ).all<{
+      employer_id: string; id: string; version_label: string; effective_from: string;
+      status: string; multiplier_decimal: string | null; content_sha256: string | null; row_count: number;
+    }>(),
+  ]);
+
+  const versionsByEmployer = new Map<string, EmployerVersionRecord[]>();
+  for (const version of versionResult.results ?? []) {
+    const list = versionsByEmployer.get(version.employer_id) ?? [];
+    list.push({
+      id: version.id,
+      version_label: version.version_label,
+      effective_from: version.effective_from,
+      status: version.status,
+      multiplier_decimal: version.multiplier_decimal,
+      content_sha256: version.content_sha256,
+      row_count: version.row_count,
+    });
+    versionsByEmployer.set(version.employer_id, list);
+  }
+
+  return c.json({
+    employers: (employerResult.results ?? []).map((employer) => ({
+      ...employer,
+      versions: versionsByEmployer.get(employer.id) ?? [],
+    })),
+  });
+});
+
+app.post("/api/employers", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = employerProfileSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const input = parsed.data;
+  const existingEmployers = await c.env.DB.prepare(
+    "SELECT id, legal_name FROM employers",
+  ).all<{ id: string; legal_name: string }>();
+  const existing = (existingEmployers.results ?? []).find((item) =>
+    normalizeEmployerName(item.legal_name) === normalizeEmployerName(input.legalName),
+  );
+  if (existing) return c.json({ error: "EMPLOYER_ALREADY_EXISTS" }, 409);
+
+  const employerId = crypto.randomUUID();
+  const catalogId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO employers
+         (id, legal_name, national_id, registration_number, employer_type, address, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        employerId, input.legalName, input.nationalId || null, input.registrationNumber || null,
+        input.employerType || null, input.address || null, input.status ?? "ACTIVE", now, now,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO employer_job_catalogs (id, employer_id, created_at, created_by) VALUES (?, ?, ?, ?)",
+      ).bind(catalogId, employerId, now, user.id),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'EMPLOYER_CREATED', 'EMPLOYER', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(), user.id, employerId,
+        JSON.stringify({ legalName: input.legalName }),
+        c.get("requestId"), now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "EMPLOYER_CREATE_FAILED" }, 409);
+  }
+  return c.json({ employerId }, 201);
+});
+
+app.patch("/api/employers/:employerId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = employerProfileSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const employerId = c.req.param("employerId");
+  const input = parsed.data;
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM employers WHERE id = ? LIMIT 1",
+  ).bind(employerId).first<{ id: string }>();
+  if (!existing) return c.json({ error: "EMPLOYER_NOT_FOUND" }, 404);
+
+  const existingEmployers = await c.env.DB.prepare(
+    "SELECT id, legal_name FROM employers WHERE id <> ?",
+  ).bind(employerId).all<{ id: string; legal_name: string }>();
+  const duplicate = (existingEmployers.results ?? []).find((item) =>
+    normalizeEmployerName(item.legal_name) === normalizeEmployerName(input.legalName),
+  );
+  if (duplicate) return c.json({ error: "EMPLOYER_ALREADY_EXISTS" }, 409);
+
+  const now = new Date().toISOString();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE employers SET legal_name = ?, national_id = ?, registration_number = ?,
+          employer_type = ?, address = ?, status = ?, updated_at = ? WHERE id = ?`,
+      ).bind(
+        input.legalName, input.nationalId || null, input.registrationNumber || null,
+        input.employerType || null, input.address || null, input.status ?? "ACTIVE", now, employerId,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'EMPLOYER_UPDATED', 'EMPLOYER', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(), user.id, employerId,
+        JSON.stringify({ legalName: input.legalName, status: input.status ?? "ACTIVE" }),
+        c.get("requestId"), now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "EMPLOYER_UPDATE_FAILED" }, 409);
+  }
+  return c.json({ employerId, updatedAt: now });
+});
+
+app.post("/api/employers/import", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const contentLength = Number(c.req.header("Content-Length") ?? "0");
+  if (contentLength > 2 * 1024 * 1024) return c.json({ error: "IMPORT_TOO_LARGE" }, 413);
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = employerImportSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "INVALID_IMPORT" }, 422);
+  const input = parsed.data;
+
+  const targetName = normalizeEmployerName(input.employer.legalName);
+  const hasNameMismatch = input.sheets.some((sheet) =>
+    !sheet.employerNameInSheet ||
+    normalizeEmployerName(sheet.employerNameInSheet) !== targetName,
+  );
+  if (hasNameMismatch && !input.confirmEmployerMismatch) {
+    return c.json({ error: "EMPLOYER_NAME_MISMATCH" }, 422);
+  }
+
+  const allEmployers = await c.env.DB.prepare(
+    "SELECT id, legal_name FROM employers",
+  ).all<{ id: string; legal_name: string }>();
+  const matchedByName = (allEmployers.results ?? []).find((item) =>
+    normalizeEmployerName(item.legal_name) === targetName,
+  );
+  let employerId = input.employerId ?? matchedByName?.id ?? "";
+  let createEmployer = false;
+  if (input.employerId) {
+    const selected = (allEmployers.results ?? []).find((item) => item.id === input.employerId);
+    if (!selected) return c.json({ error: "EMPLOYER_NOT_FOUND" }, 404);
+    if (normalizeEmployerName(selected.legal_name) !== targetName) {
+      return c.json({ error: "EMPLOYER_NAME_MISMATCH" }, 422);
+    }
+  } else if (matchedByName) {
+    employerId = matchedByName.id;
+  } else {
+    createEmployer = true;
+    employerId = crypto.randomUUID();
+  }
+
+  const previousImport = await c.env.DB.prepare(
+    "SELECT id FROM employer_handbook_imports WHERE employer_id = ? AND checksum_sha256 = ? LIMIT 1",
+  ).bind(employerId, input.checksumSha256).first<{ id: string }>();
+  const catalog = await c.env.DB.prepare(
+    "SELECT id FROM employer_job_catalogs WHERE employer_id = ? LIMIT 1",
+  ).bind(employerId).first<{ id: string }>();
+  const catalogId = catalog?.id ?? crypto.randomUUID();
+  const catalogVersions = catalog
+    ? await c.env.DB.prepare(
+        "SELECT id, effective_from, effective_to FROM handbook_versions WHERE catalog_id = ? ORDER BY effective_from ASC",
+      ).bind(catalogId).all<{
+        id: string; effective_from: string; effective_to: string | null;
+      }>()
+    : { results: [] as { id: string; effective_from: string; effective_to: string | null }[] };
+
+  const versionLabels = input.sheets.map((sheet) => sheet.versionLabel);
+  const placeholders = versionLabels.map(() => "?").join(", ");
+  const existingVersions = await c.env.DB.prepare(
+    `SELECT hv.id, hv.version_label, wt.content_sha256
+     FROM handbook_versions hv
+     INNER JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+     LEFT JOIN employer_wage_tables wt ON wt.handbook_version_id = hv.id
+     WHERE catalog.employer_id = ? AND hv.version_label IN (${placeholders})`,
+  ).bind(employerId, ...versionLabels).all<{
+    id: string; version_label: string; content_sha256: string | null;
+  }>();
+  const existingByYear = new Map(
+    (existingVersions.results ?? []).map((version) => [version.version_label, version]),
+  );
+
+  const newSheets: z.infer<typeof employerWageSheetSchema>[] = [];
+  const skippedVersions: string[] = [];
+  for (const sheet of input.sheets) {
+    const existing = existingByYear.get(sheet.versionLabel);
+    if (!existing) {
+      newSheets.push(sheet);
+    } else if (existing.content_sha256 === sheet.contentSha256) {
+      skippedVersions.push(sheet.versionLabel);
+    } else {
+      return c.json({ error: "VERSION_ALREADY_EXISTS", year: sheet.versionLabel }, 409);
+    }
+  }
+
+  if (newSheets.length === 0) {
+    return c.json({
+      employerId,
+      alreadyImported: true,
+      importedVersions: [],
+      skippedVersions,
+    }, 200);
+  }
+
+  const now = new Date().toISOString();
+  const importId = previousImport?.id ?? crypto.randomUUID();
+  const newVersionIds = new Map(newSheets.map((sheet) => [sheet.versionLabel, crypto.randomUUID()]));
+  const timeline = [
+    ...(catalogVersions.results ?? []).map((version) => ({
+      id: version.id,
+      effective_from: version.effective_from,
+      effective_to: version.effective_to,
+      isNew: false,
+    })),
+    ...newSheets.map((sheet) => ({
+      id: newVersionIds.get(sheet.versionLabel)!,
+      effective_from: sheet.effectiveFrom,
+      effective_to: null as string | null,
+      isNew: true,
+    })),
+  ].sort((left, right) => left.effective_from.localeCompare(right.effective_from));
+  for (let position = 1; position < timeline.length; position += 1) {
+    if (timeline[position - 1].effective_from === timeline[position].effective_from) {
+      return c.json({ error: "EFFECTIVE_DATE_CONFLICT" }, 409);
+    }
+  }
+  const newVersionEffectiveTo = new Map<string, string | null>();
+  const existingPeriodUpdates: { id: string; effectiveTo: string | null }[] = [];
+  timeline.forEach((version, position) => {
+    const next = timeline[position + 1];
+    const effectiveTo = next ? previousIsoDate(next.effective_from) : null;
+    if (version.isNew) {
+      newVersionEffectiveTo.set(version.id, effectiveTo);
+    } else if (version.effective_to !== effectiveTo) {
+      existingPeriodUpdates.push({ id: version.id, effectiveTo });
+    }
+  });
+  const statements = [];
+  for (const update of existingPeriodUpdates) {
+    statements.push(c.env.DB.prepare(
+      "UPDATE handbook_versions SET effective_to = ? WHERE id = ?",
+    ).bind(update.effectiveTo, update.id));
+  }
+  if (createEmployer) {
+    statements.push(c.env.DB.prepare(
+      `INSERT INTO employers
+       (id, legal_name, national_id, registration_number, employer_type, address, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`,
+    ).bind(
+      employerId, input.employer.legalName, input.employer.nationalId || null,
+      input.employer.registrationNumber || null, input.employer.employerType || null,
+      input.employer.address || null, now, now,
+    ));
+  }
+  if (!catalog) {
+    statements.push(c.env.DB.prepare(
+      "INSERT INTO employer_job_catalogs (id, employer_id, created_at, created_by) VALUES (?, ?, ?, ?)",
+    ).bind(catalogId, employerId, now, user.id));
+  }
+  if (!createEmployer) {
+    statements.push(c.env.DB.prepare(
+      `UPDATE employers
+       SET national_id = COALESCE(national_id, ?),
+           registration_number = COALESCE(registration_number, ?),
+           employer_type = COALESCE(employer_type, ?),
+           address = COALESCE(address, ?),
+           updated_at = ?
+       WHERE id = ?`,
+    ).bind(
+      input.employer.nationalId || null,
+      input.employer.registrationNumber || null,
+      input.employer.employerType || null,
+      input.employer.address || null,
+      now,
+      employerId,
+    ));
+  }
+  if (previousImport) {
+    statements.push(c.env.DB.prepare(
+      "UPDATE employer_handbook_imports SET sheets_count = sheets_count + ? WHERE id = ?",
+    ).bind(newSheets.length, importId));
+  } else {
+    statements.push(c.env.DB.prepare(
+      `INSERT INTO employer_handbook_imports
+       (id, employer_id, imported_by, original_filename, checksum_sha256, sheets_count, imported_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      importId, employerId, user.id, input.originalFilename,
+      input.checksumSha256, newSheets.length, now,
+    ));
+  }
+
+  let rowCount = 0;
+  for (const sheet of newSheets) {
+    const versionId = newVersionIds.get(sheet.versionLabel)!;
+    const wageTableId = crypto.randomUUID();
+    statements.push(c.env.DB.prepare(
+      `INSERT INTO handbook_versions
+       (id, catalog_id, version_label, effective_from, effective_to, source_document_id, status, approved_at, approved_by, created_at)
+       VALUES (?, ?, ?, ?, ?, NULL, 'DRAFT', NULL, NULL, ?)`,
+    ).bind(
+      versionId, catalogId, sheet.versionLabel, sheet.effectiveFrom,
+      newVersionEffectiveTo.get(versionId) ?? null, now,
+    ));
+    statements.push(c.env.DB.prepare(
+      `INSERT INTO employer_wage_tables
+       (id, handbook_version_id, import_id, source_sheet_name, currency_code, amount_unit,
+        multiplier_decimal, base_salary_rial_decimal, content_sha256, review_status, created_at)
+       VALUES (?, ?, ?, ?, 'IRR', 'RIAL_PER_DAY', ?, ?, ?, 'NEEDS_REVIEW', ?)`,
+    ).bind(
+      wageTableId, versionId, importId, sheet.sheetName,
+      sheet.multiplier, sheet.baseSalaryRial, sheet.contentSha256, now,
+    ));
+
+    for (const row of sheet.rows) {
+      rowCount += 1;
+      statements.push(c.env.DB.prepare(
+        `INSERT INTO employer_wage_table_rows
+         (id, wage_table_id, source_row_number, job_group, base_seniority_rate_decimal,
+          job_wage_rial_decimal, seniority_points, row_multiplier_decimal, row_base_salary_rial_decimal)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        crypto.randomUUID(), wageTableId, row.sourceRowNumber, row.jobGroup,
+        row.baseSeniorityRate, row.jobWageRial, row.seniorityPoints,
+        row.rowMultiplier, row.rowBaseSalaryRial,
+      ));
+    }
+  }
+
+  statements.push(c.env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'EMPLOYER_WAGE_TABLE_IMPORTED', 'EMPLOYER_WAGE_IMPORT', ?, ?, ?, ?)",
+  ).bind(
+    crypto.randomUUID(), user.id, importId,
+    JSON.stringify({
+      originalFilename: input.originalFilename,
+      importedVersions: newSheets.map((sheet) => sheet.versionLabel),
+      skippedVersions,
+      rowCount,
+    }),
+    c.get("requestId"), now,
+  ));
+
+  try {
+    await c.env.DB.batch(statements);
+  } catch {
+    return c.json({ error: "IMPORT_FAILED" }, 409);
+  }
+
+  return c.json({
+    employerId,
+    importId,
+    importedVersions: newSheets.map((sheet) => sheet.versionLabel),
+    skippedVersions,
+    rowCount,
+    status: "NEEDS_REVIEW",
+  }, 201);
+});
+
+type EmployerVersionRecord = {
+  id: string;
+  version_label: string;
+  effective_from: string;
+  status: string;
+  multiplier_decimal: string | null;
+  row_count: number;
+  content_sha256: string | null;
+};
 
 app.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
 

@@ -1,0 +1,526 @@
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  normalizeEmployerName,
+  parseEmployerWorkbook,
+  type ParsedEmployerWorkbook,
+  type ParsedEmployerSheet,
+} from "./employer-workbook";
+
+type EmployerVersion = {
+  id: string;
+  version_label: string;
+  effective_from: string;
+  status: string;
+  multiplier_decimal: string | null;
+  row_count: number;
+  content_sha256: string | null;
+};
+
+type EmployerRecord = {
+  id: string;
+  legal_name: string;
+  national_id: string | null;
+  registration_number: string | null;
+  employer_type: string | null;
+  address: string | null;
+  status: string;
+  versions: EmployerVersion[];
+};
+
+type EmployerForm = {
+  legalName: string;
+  nationalId: string;
+  registrationNumber: string;
+  employerType: string;
+  address: string;
+};
+
+const emptyEmployerForm: EmployerForm = {
+  legalName: "",
+  nationalId: "",
+  registrationNumber: "",
+  employerType: "",
+  address: "",
+};
+
+function formatEffectiveDate(value: string): string {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+async function readError(response: Response): Promise<string> {
+  let code = "";
+  try {
+    const body = await response.json() as { error?: string };
+    code = body.error ?? "";
+  } catch {
+    // Keep the fallback message for non-JSON responses.
+  }
+  const messages: Record<string, string> = {
+    UNAUTHENTICATED: "برای ادامه باید وارد سامانه شوید.",
+    FORBIDDEN: "فقط مدیر سامانه اجازه ثبت یا ورود اطلاعات کارفرما را دارد.",
+    EMPLOYER_NOT_FOUND: "کارفرمای انتخاب‌شده پیدا نشد.",
+    EMPLOYER_ALREADY_EXISTS: "کارفرمایی با این نام قبلاً ثبت شده است.",
+    EMPLOYER_NAME_MISMATCH: "عنوان کارفرما در شیت‌ها با نام کارفرمای مقصد متفاوت است؛ تأیید مغایرت لازم است.",
+    VERSION_ALREADY_EXISTS: "برای یکی از سال‌های انتخاب‌شده نسخه دیگری ثبت شده است؛ نسخه موجود بازنویسی نشد.",
+    INVALID_IMPORT: "ساختار فایل یا داده‌های ارسالی معتبر نیست.",
+    IMPORT_ALREADY_EXISTS: "این فایل قبلاً برای همین کارفرما وارد شده است.",
+    IMPORT_FAILED: "ورود اطلاعات انجام نشد؛ هیچ نسخه ناقصی ثبت نشده است.",
+    IMPORT_TOO_LARGE: "حجم داده ارسالی از حد مجاز بیشتر است؛ شیت‌های کمتری را در هر مرحله انتخاب کنید.",
+    EFFECTIVE_DATE_CONFLICT: "تاریخ شروع نسخه با نسخه دیگری یکسان است؛ تاریخ‌های دفترچه باید بررسی شوند.",
+    VALIDATION_FAILED: "برخی داده‌ها با قواعد ثبت سامانه سازگار نیستند.",
+  };
+  return messages[code] ?? `عملیات ناموفق بود (کد ${response.status}${code ? ` · ${code}` : ""}).`;
+}
+
+function versionAlreadyExists(
+  sheet: ParsedEmployerSheet,
+  employer: EmployerRecord | undefined,
+): boolean {
+  return Boolean(employer?.versions.some((version) =>
+    version.version_label === sheet.versionLabel && version.content_sha256 !== sheet.contentSha256
+  ));
+}
+
+export function EmployersPanel({ isAdmin }: { isAdmin: boolean }) {
+  const [employers, setEmployers] = useState<EmployerRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState<EmployerForm>(emptyEmployerForm);
+  const [isSavingEmployer, setIsSavingEmployer] = useState(false);
+  const [employerFeedback, setEmployerFeedback] = useState("");
+  const [employerError, setEmployerError] = useState("");
+
+  const [parsedFile, setParsedFile] = useState<ParsedEmployerWorkbook | null>(null);
+  const [parseError, setParseError] = useState("");
+  const [targetEmployerId, setTargetEmployerId] = useState("");
+  const [targetEmployer, setTargetEmployer] = useState<EmployerForm>(emptyEmployerForm);
+  const [includedSheets, setIncludedSheets] = useState<string[]>([]);
+  const [confirmMismatch, setConfirmMismatch] = useState(false);
+  const [isParsing, setIsParsing] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importFeedback, setImportFeedback] = useState("");
+  const [importError, setImportError] = useState("");
+
+  async function refreshEmployers() {
+    setIsLoading(true);
+    setLoadError("");
+    try {
+      const response = await fetch("/api/employers", { credentials: "same-origin" });
+      if (!response.ok) throw new Error(await readError(response));
+      const body = await response.json() as { employers: EmployerRecord[] };
+      setEmployers(body.employers);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "دریافت فهرست کارفرمایان ناموفق بود.");
+      setEmployers([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshEmployers();
+  }, []);
+
+  const selectedEmployer = useMemo(
+    () => employers.find((employer) => employer.id === targetEmployerId),
+    [employers, targetEmployerId],
+  );
+  const selectedSheetSet = useMemo(
+    () => new Set(includedSheets),
+    [includedSheets],
+  );
+  const selectedSheets = useMemo(
+    () => parsedFile?.sheets.filter((sheet) => selectedSheetSet.has(sheet.sheetName)) ?? [],
+    [parsedFile, selectedSheetSet],
+  );
+  const sheetNameMismatches = useMemo(() => {
+    const target = normalizeEmployerName(targetEmployer.legalName);
+    if (!target) return [];
+    return selectedSheets.filter((sheet) =>
+      !sheet.employerNameInSheet ||
+      normalizeEmployerName(sheet.employerNameInSheet) !== target,
+    );
+  }, [selectedSheets, targetEmployer.legalName]);
+  const duplicateSheets = useMemo(
+    () => selectedSheets.filter((sheet) => versionAlreadyExists(sheet, selectedEmployer)),
+    [selectedSheets, selectedEmployer],
+  );
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    setParsedFile(null);
+    setParseError("");
+    setImportFeedback("");
+    setImportError("");
+    setConfirmMismatch(false);
+    if (!file) return;
+    setIsParsing(true);
+    try {
+      const parsed = await parseEmployerWorkbook(await file.arrayBuffer(), file.name);
+      setParsedFile(parsed);
+      const suggestedName = normalizeEmployerName(parsed.suggestedEmployerName);
+      const matchedSheets = parsed.sheets.filter((sheet) =>
+        sheet.employerNameInSheet &&
+        normalizeEmployerName(sheet.employerNameInSheet) === suggestedName,
+      );
+      setIncludedSheets((matchedSheets.length ? matchedSheets : parsed.sheets).map((sheet) => sheet.sheetName));
+      const existing = employers.find((item) =>
+        normalizeEmployerName(item.legal_name) === normalizeEmployerName(parsed.suggestedEmployerName),
+      );
+      setTargetEmployerId(existing?.id ?? "");
+      setTargetEmployer({
+        legalName: existing?.legal_name ?? parsed.suggestedEmployerName,
+        nationalId: existing?.national_id ?? "",
+        registrationNumber: existing?.registration_number ?? "",
+        employerType: existing?.employer_type ?? "",
+        address: existing?.address ?? "",
+      });
+    } catch (error) {
+      setParseError(error instanceof Error ? error.message : "خواندن فایل Excel ناموفق بود.");
+    } finally {
+      setIsParsing(false);
+      event.target.value = "";
+    }
+  }
+
+  function handleEmployerSelection(value: string) {
+    setTargetEmployerId(value);
+    setConfirmMismatch(false);
+    if (!value) {
+      setTargetEmployer({
+        ...emptyEmployerForm,
+        legalName: parsedFile?.suggestedEmployerName ?? "",
+      });
+      return;
+    }
+    const employer = employers.find((item) => item.id === value);
+    if (!employer) return;
+    setTargetEmployer({
+      legalName: employer.legal_name,
+      nationalId: employer.national_id ?? "",
+      registrationNumber: employer.registration_number ?? "",
+      employerType: employer.employer_type ?? "",
+      address: employer.address ?? "",
+    });
+  }
+
+  function handleTargetNameChange(value: string) {
+    setTargetEmployer((current) => ({ ...current, legalName: value }));
+    setConfirmMismatch(false);
+    const match = employers.find((employer) =>
+      normalizeEmployerName(employer.legal_name) === normalizeEmployerName(value),
+    );
+    setTargetEmployerId(match?.id ?? "");
+  }
+
+  async function handleCreateEmployer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSavingEmployer(true);
+    setEmployerFeedback("");
+    setEmployerError("");
+    try {
+      const response = await fetch("/api/employers", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          legalName: createForm.legalName.trim(),
+          nationalId: createForm.nationalId.trim() || undefined,
+          registrationNumber: createForm.registrationNumber.trim() || undefined,
+          employerType: createForm.employerType.trim() || undefined,
+          address: createForm.address.trim() || undefined,
+        }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      setCreateForm(emptyEmployerForm);
+      setShowCreate(false);
+      setEmployerFeedback("اطلاعات کارفرما با موفقیت ثبت شد.");
+      await refreshEmployers();
+    } catch (error) {
+      setEmployerError(error instanceof Error ? error.message : "ثبت کارفرما ناموفق بود.");
+    } finally {
+      setIsSavingEmployer(false);
+    }
+  }
+
+  async function handleImport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!parsedFile || !targetEmployer.legalName.trim() || selectedSheets.length === 0) return;
+    if (sheetNameMismatches.length > 0 && !confirmMismatch) return;
+    if (duplicateSheets.length > 0) return;
+    setIsImporting(true);
+    setImportFeedback("");
+    setImportError("");
+    try {
+      const response = await fetch("/api/employers/import", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(targetEmployerId ? { employerId: targetEmployerId } : {}),
+          employer: {
+            legalName: targetEmployer.legalName.trim(),
+            nationalId: targetEmployer.nationalId.trim() || undefined,
+            registrationNumber: targetEmployer.registrationNumber.trim() || undefined,
+            employerType: targetEmployer.employerType.trim() || undefined,
+            address: targetEmployer.address.trim() || undefined,
+          },
+          originalFilename: parsedFile.originalFilename,
+          checksumSha256: parsedFile.checksumSha256,
+          confirmEmployerMismatch: confirmMismatch,
+          sheets: selectedSheets,
+        }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const body = await response.json() as {
+        employerId: string;
+        importedVersions: string[];
+        skippedVersions: string[];
+        alreadyImported?: boolean;
+      };
+      setImportFeedback(
+        body.alreadyImported
+          ? `نسخه‌های انتخاب‌شده از قبل با همین محتوای داده ثبت شده‌اند: ${body.skippedVersions.join("، ")}`
+          : `ورود انجام شد؛ نسخه‌های جدید: ${body.importedVersions.join("، ") || "ندارد"}` +
+            (body.skippedVersions.length ? ` · نسخه‌های یکسانِ قبلی بدون تغییر نگه داشته شدند: ${body.skippedVersions.join("، ")}` : ""),
+      );
+      setParsedFile(null);
+      setIncludedSheets([]);
+      setTargetEmployerId(body.employerId);
+      await refreshEmployers();
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "ورود فایل ناموفق بود.");
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
+  function toggleSheet(sheetName: string) {
+    setIncludedSheets((current) =>
+      current.includes(sheetName)
+        ? current.filter((name) => name !== sheetName)
+        : [...current, sheetName],
+    );
+    setConfirmMismatch(false);
+  }
+
+  return (
+    <div className="employers-layout">
+      <section className="content-card">
+        <div className="card-heading">
+          <div>
+            <h2>فهرست کارفرمایان</h2>
+            <p>هر کارفرما یک پرونده پایه دارد و نسخه‌های سالانه اطلاعات مزد به همان کارفرما متصل می‌شوند.</p>
+          </div>
+          {isAdmin && (
+            <button className="primary-button" type="button" onClick={() => setShowCreate((value) => !value)}>
+              {showCreate ? "بستن فرم" : "＋ ثبت کارفرما"}
+            </button>
+          )}
+        </div>
+
+        {employerFeedback && <div className="form-success" role="status">{employerFeedback}</div>}
+        {employerError && <div className="form-error inline-error" role="alert">{employerError}</div>}
+
+        {showCreate && isAdmin && (
+          <form className="employer-form" onSubmit={handleCreateEmployer}>
+            <div className="form-section-title">مشخصات پایه کارفرما</div>
+            <div className="employer-form-grid">
+              <div className="field">
+                <label htmlFor="employer-legal-name">نام کارفرما / شرکت *</label>
+                <input id="employer-legal-name" value={createForm.legalName} onChange={(event) => setCreateForm({ ...createForm, legalName: event.target.value })} minLength={2} maxLength={200} required />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-national-id">شناسه ملی</label>
+                <input id="employer-national-id" value={createForm.nationalId} onChange={(event) => setCreateForm({ ...createForm, nationalId: event.target.value })} maxLength={32} />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-registration-number">شماره ثبت</label>
+                <input id="employer-registration-number" value={createForm.registrationNumber} onChange={(event) => setCreateForm({ ...createForm, registrationNumber: event.target.value })} maxLength={80} />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-type">نوع کارفرما</label>
+                <input id="employer-type" value={createForm.employerType} onChange={(event) => setCreateForm({ ...createForm, employerType: event.target.value })} maxLength={100} placeholder="برای نمونه: دستگاه اجرایی، شرکت خصوصی..." />
+              </div>
+              <div className="field employer-address-field">
+                <label htmlFor="employer-address">نشانی</label>
+                <textarea id="employer-address" value={createForm.address} onChange={(event) => setCreateForm({ ...createForm, address: event.target.value })} maxLength={1000} rows={2} />
+              </div>
+            </div>
+            <p className="privacy-note">در نمونه Excel فقط نام کارفرما از عنوان جدول قابل استخراج است؛ شناسه ملی، شماره ثبت، نوع و نشانی در صورت نیاز دستی تکمیل می‌شوند.</p>
+            <div className="form-actions">
+              <button className="secondary-button" type="button" onClick={() => { setShowCreate(false); setCreateForm(emptyEmployerForm); }}>انصراف</button>
+              <button className="primary-button" type="submit" disabled={isSavingEmployer || createForm.legalName.trim().length < 2}>
+                {isSavingEmployer ? "در حال ثبت..." : "ثبت مشخصات"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loadError && <div className="form-error inline-error" role="alert">{loadError}</div>}
+        {isLoading ? (
+          <div className="inline-loading">در حال دریافت کارفرمایان...</div>
+        ) : employers.length === 0 ? (
+          <div className="question-empty">هنوز کارفرمایی ثبت نشده است.</div>
+        ) : (
+          <div className="employer-list">
+            {employers.map((employer) => (
+              <article className="employer-row" key={employer.id}>
+                <div className="employer-avatar" aria-hidden="true">ک</div>
+                <div className="employer-info">
+                  <strong>{employer.legal_name}</strong>
+                  <span>{employer.employer_type || "نوع کارفرما ثبت نشده"} · {employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</span>
+                  <small>
+                    {employer.versions.length
+                      ? `${employer.versions.length} نسخه مزد: ${employer.versions.map((version) => version.version_label).join("، ")}`
+                      : "هنوز نسخه اطلاعات مزد وارد نشده است"}
+                  </small>
+                </div>
+                <div className="employer-version-chips">
+                  {employer.versions.slice(0, 4).map((version) => (
+                    <span className={version.status === "APPROVED" ? "version-chip version-approved" : "version-chip"} key={version.id}>
+                      {version.version_label}
+                    </span>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {isAdmin && (
+        <section className="content-card employer-import-card">
+          <div className="card-heading">
+            <div>
+              <h2>ورود دفترچه و جدول مزد از Excel</h2>
+              <p>هر فایل برای یک کارفرماست؛ هر شیت با تاریخ اجرای خودش به‌عنوان نسخه مستقل نگهداری می‌شود.</p>
+            </div>
+            <span className="import-file-tag">XLSX</span>
+          </div>
+
+          {importFeedback && <div className="form-success" role="status">{importFeedback}</div>}
+          {importError && <div className="form-error inline-error" role="alert">{importError}</div>}
+          {parseError && <div className="form-error inline-error" role="alert">{parseError}</div>}
+
+          <div className="employer-upload-zone">
+            <label htmlFor="employer-workbook-file">انتخاب فایل اکسل کارفرما</label>
+            <input
+              id="employer-workbook-file"
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(event) => void handleFileChange(event)}
+              disabled={isParsing || isImporting}
+            />
+            <small>حداکثر حجم ۱۰ مگابایت؛ شیت‌های پنهان وارد نمی‌شوند.</small>
+            {isParsing && <span className="inline-loading">در حال خواندن ساختار و داده‌های فایل...</span>}
+            {parsedFile && <span className="selected-file-name">{parsedFile.originalFilename} · {parsedFile.sheets.length} شیت قابل بررسی</span>}
+          </div>
+
+          {parsedFile && (
+            <form className="employer-import-form" onSubmit={handleImport}>
+              <div className="form-section-title">تطبیق کارفرما و اطلاعات نسخه‌ها</div>
+              <div className="employer-form-grid">
+                <div className="field">
+                  <label htmlFor="import-employer-existing">کارفرمای مقصد</label>
+                  <select id="import-employer-existing" value={targetEmployerId} onChange={(event) => handleEmployerSelection(event.target.value)}>
+                    <option value="">ثبت کارفرمای جدید بر اساس نام زیر</option>
+                    {employers.map((employer) => <option key={employer.id} value={employer.id}>{employer.legal_name}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-name">نام کارفرما / شرکت *</label>
+                  <input id="import-employer-name" value={targetEmployer.legalName} onChange={(event) => handleTargetNameChange(event.target.value)} required minLength={2} maxLength={200} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-national-id">شناسه ملی (اختیاری)</label>
+                  <input id="import-employer-national-id" value={targetEmployer.nationalId} onChange={(event) => setTargetEmployer({ ...targetEmployer, nationalId: event.target.value })} maxLength={32} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-reg">شماره ثبت (اختیاری)</label>
+                  <input id="import-employer-reg" value={targetEmployer.registrationNumber} onChange={(event) => setTargetEmployer({ ...targetEmployer, registrationNumber: event.target.value })} maxLength={80} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-kind">نوع کارفرما (اختیاری)</label>
+                  <input id="import-employer-kind" value={targetEmployer.employerType} onChange={(event) => setTargetEmployer({ ...targetEmployer, employerType: event.target.value })} maxLength={100} />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-employer-address">نشانی (اختیاری)</label>
+                  <input id="import-employer-address" value={targetEmployer.address} onChange={(event) => setTargetEmployer({ ...targetEmployer, address: event.target.value })} maxLength={1000} />
+                </div>
+              </div>
+
+              <div className="import-sheet-list">
+                {parsedFile.sheets.map((sheet) => {
+                  const included = selectedSheetSet.has(sheet.sheetName);
+                  const mismatch = Boolean(
+                    targetEmployer.legalName.trim() &&
+                    (!sheet.employerNameInSheet || normalizeEmployerName(sheet.employerNameInSheet) !== normalizeEmployerName(targetEmployer.legalName)),
+                  );
+                  const duplicate = included && versionAlreadyExists(sheet, selectedEmployer);
+                  return (
+                    <article className={`import-sheet-row ${included ? "" : "sheet-excluded"}`} key={sheet.sheetName}>
+                      <label className="sheet-checkbox">
+                        <input type="checkbox" checked={included} onChange={() => toggleSheet(sheet.sheetName)} />
+                        <span />
+                      </label>
+                      <div className="sheet-main">
+                        <strong>شیت «{sheet.sheetName}» · نسخه سال {sheet.versionLabel}</strong>
+                        <span>عنوان داخل فایل: {sheet.employerNameInSheet || "نام کارفرما نامشخص"}</span>
+                        <small>تاریخ اجرا: {formatEffectiveDate(sheet.effectiveFrom)} · {sheet.rows.length} ردیف گروه · ضریب مزد: {sheet.multiplier ?? "در فایل مشخص نیست"}</small>
+                        {mismatch && <em>{sheet.employerNameInSheet ? (included ? "عنوان این شیت با کارفرمای مقصد متفاوت است؛ برای ورود تأیید لازم است." : "عنوان متفاوت دارد و برای جلوگیری از انتساب اشتباه، پیش‌فرض کنار گذاشته شده است.") : "نام کارفرما در عنوان شیت قابل استخراج نیست؛ بازبینی و تأیید لازم است."}</em>}
+                        {duplicate && <em>برای این سال از قبل نسخه‌ای ثبت شده است؛ این نسخه بازنویسی نمی‌شود.</em>}
+                        {sheet.warnings.map((warning) => <small className="sheet-warning" key={warning}>{warning}</small>)}
+                      </div>
+                      <span className="sheet-status">{included ? (duplicate ? "تکراری" : "انتخاب شده") : "نادیده‌گرفته‌شده"}</span>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {parsedFile.warnings.map((warning) => <p className="import-warning" key={warning}>{warning}</p>)}
+              {sheetNameMismatches.length > 0 && (
+                <label className="import-confirmation">
+                  <input type="checkbox" checked={confirmMismatch} onChange={(event) => setConfirmMismatch(event.target.checked)} />
+                  تأیید می‌کنم همه شیت‌های انتخاب‌شده، با وجود تفاوت عنوان داخلی، متعلق به کارفرمای مقصد هستند.
+                </label>
+              )}
+              {duplicateSheets.length > 0 && (
+                <p className="form-error inline-error">سال‌های تکراری را از انتخاب خارج کنید یا نسخه موجود را جداگانه بررسی کنید. داده قبلی هیچ‌گاه خودکار جایگزین نمی‌شود.</p>
+              )}
+              <div className="import-integrity-note">
+                <strong>اثر انگشت فایل برای تشخیص ورود تکراری:</strong>
+                <code>{parsedFile.checksumSha256}</code>
+                <small>فایل اصلی در این مرحله جداگانه ذخیره نمی‌شود؛ نام، اثر انگشت و داده‌های استخراج‌شده ثبت می‌شوند. نسخه‌ها با وضعیت «نیازمند بررسی» می‌مانند و تا بازبینی، مبنای محاسبه قطعی نیستند.</small>
+              </div>
+              <div className="form-actions">
+                <button className="secondary-button" type="button" onClick={() => { setParsedFile(null); setIncludedSheets([]); setImportError(""); }}>
+                  لغو فایل
+                </button>
+                <button
+                  className="primary-button"
+                  type="submit"
+                  disabled={isImporting || selectedSheets.length === 0 || targetEmployer.legalName.trim().length < 2 || (sheetNameMismatches.length > 0 && !confirmMismatch) || duplicateSheets.length > 0}
+                >
+                  {isImporting ? "در حال ثبت نسخه‌ها..." : "ثبت اطلاعات انتخاب‌شده در پایگاه داده"}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
+
+      {!isAdmin && (
+        <p className="permission-note">مشاهده اطلاعات کارفرمایان برای شما فعال است؛ ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
+      )}
+    </div>
+  );
+}
