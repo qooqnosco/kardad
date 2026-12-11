@@ -11,7 +11,7 @@ export function sanitizeSheetName(value: string): string {
 }
 
 export function sanitizeFilenameBase(value: string): string {
-  const result = value.replace(/[<>:"/\\|?*\u0000-\u001F]/g, "_").replace(/\s+/g, "_").replace(/^_+|_+$/g, "").slice(0, 90);
+  const result = value.replace(/[<>:"/\\|?*\u0000-\u001F]/g, "_").replace(/\s+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "").slice(0, 90);
   return result || "report";
 }
 
