@@ -7,7 +7,7 @@ const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
   { id: "cases", title: "پرونده‌های کارشناسی", icon: "▤", group: "پرونده‌ها" },
   { id: "employers", title: "کارفرمایان", icon: "▥", group: "پرونده‌ها" },
-  { id: "employerNew", title: "کارفرما جدید", icon: "＋", group: "پرونده‌ها", parentId: "employers" },
+  { id: "employerNew", title: "کارفرما جدید", icon: "▤", group: "پرونده‌ها", parentId: "employers" },
   { id: "workers", title: "کارگران و سوابق اشتغال", icon: "♙", group: "پرونده‌ها" },
   { id: "handbooks", title: "دفترچه‌های مشاغل", icon: "▧", group: "اطلاعات پایه" },
   { id: "jobs", title: "بانک مشاغل", icon: "⌕", group: "اطلاعات پایه" },
@@ -196,6 +196,11 @@ const statusLabels: Record<string, string> = {
   CLOSED: "مختومه",
 };
 
+function safeErrorMessage(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message.trim() : "";
+  return /[\u0600-\u06FF]/.test(message) ? message : fallback;
+}
+
 function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = value.includes("T") ? new Date(value) : new Date(`${value}T00:00:00Z`);
@@ -335,7 +340,7 @@ function LoginScreen({
             maxLength={128}
           />
           {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="primary-button auth-submit" type="submit" disabled={busy || !identifier.trim() || !password}>
+          <button className="primary-button auth-submit action-login" type="submit" disabled={busy || !identifier.trim() || !password}>
             {busy ? "در حال بررسی..." : "ورود امن"}
           </button>
         </form>
@@ -404,7 +409,7 @@ function InvitationScreen({
             <div className="form-error" role="alert">دو گذرواژه یکسان نیستند.</div>
           )}
           {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="primary-button auth-submit" type="submit" disabled={busy || password.length < 14 || password !== confirmation}>
+          <button className="primary-button auth-submit action-login" type="submit" disabled={busy || password.length < 14 || password !== confirmation}>
             {busy ? "در حال فعال‌سازی..." : "فعال‌سازی حساب"}
           </button>
         </form>
@@ -448,7 +453,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
       setUsers(userBody.users);
       setInvitations(invitationBody.invitations);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "دریافت فهرست کاربران ناموفق بود.");
+      setError(safeErrorMessage(error, "دریافت فهرست کاربران ناموفق بود."));
     } finally {
       setIsLoading(false);
     }
@@ -485,7 +490,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
       setFeedback("دعوت ایجاد شد. پیوند را فقط از طریق یک کانال امن برای فرد موردنظر بفرستید.");
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "ایجاد دعوت ناموفق بود.");
+      setError(safeErrorMessage(error, "ایجاد دعوت ناموفق بود."));
     } finally {
       setIsSaving(false);
     }
@@ -503,7 +508,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
       setFeedback("دعوت لغو شد.");
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "لغو دعوت ناموفق بود.");
+      setError(safeErrorMessage(error, "لغو دعوت ناموفق بود."));
     }
   }
 
@@ -560,7 +565,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
           </div>
           <p className="privacy-note">حداقل یکی از رایانامه یا شماره همراه باید وارد شود. سامانه هنوز پیامک یا ایمیل ارسال نمی‌کند؛ مدیر باید پیوند یک‌بارمصرف را دستی و از کانال امن به فرد دعوت‌شده تحویل دهد.</p>
           <div className="form-actions">
-            <button className="primary-button" type="submit" disabled={isSaving || displayName.trim().length < 2 || (!email.trim() && !mobile.trim())}>
+            <button className="primary-button action-invite" type="submit" disabled={isSaving || displayName.trim().length < 2 || (!email.trim() && !mobile.trim())}>
               {isSaving ? "در حال ایجاد دعوت..." : "ایجاد پیوند دعوت"}
             </button>
           </div>
@@ -570,7 +575,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
             <label htmlFor="generated-invite-link">پیوند محرمانه دعوت</label>
             <div className="invite-link-row">
               <input id="generated-invite-link" value={inviteUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
-              <button className="secondary-button" type="button" onClick={copyInviteUrl}>کپی پیوند</button>
+              <button className="secondary-button action-copy" type="button" onClick={copyInviteUrl}>کپی پیوند</button>
             </div>
             <small>این پیوند فقط یک بار نمایش داده می‌شود. در سوابق سامانه فقط هش توکن نگهداری می‌شود.</small>
           </div>
@@ -583,7 +588,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
             <h2>کاربران سامانه</h2>
             <p>{users.length} حساب ثبت‌شده</p>
           </div>
-          <button className="text-button" type="button" onClick={() => void refresh()} disabled={isLoading}>بروزرسانی</button>
+          <button className="text-button action-refresh" type="button" onClick={() => void refresh()} disabled={isLoading}>بروزرسانی</button>
         </div>
         {isLoading ? <div className="inline-loading">در حال دریافت کاربران...</div> : users.length === 0 ? (
           <div className="question-empty">هنوز حساب کاربری دیگری ایجاد نشده است.</div>
@@ -623,7 +628,7 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
                   <span>{item.email || item.mobile} · {item.role_code === "EXPERT" ? "کارشناس" : "بازبین"}</span>
                   <small>انقضا: {formatDate(item.expires_at)}</small>
                 </div>
-                <button className="text-button revoke-invite" type="button" onClick={() => void revokeInvitation(item.id)}>لغو دعوت</button>
+                <button className="text-button revoke-invite action-delete" type="button" onClick={() => void revokeInvitation(item.id)}>لغو دعوت</button>
               </article>
             ))}
           </div>
@@ -786,7 +791,7 @@ function App() {
         const body = await response.json() as { cases: CaseRecord[] };
         if (activeEffect) setCases(body.cases);
       } catch (error) {
-        if (activeEffect) setCaseError(error instanceof Error ? error.message : "دریافت پرونده‌ها ناموفق بود.");
+        if (activeEffect) setCaseError(safeErrorMessage(error, "دریافت پرونده‌ها ناموفق بود."));
       } finally {
         if (activeEffect) setIsLoadingCases(false);
       }
@@ -812,7 +817,7 @@ function App() {
         salt: string; iterations: number; algorithm: string;
       };
       if (saltData.iterations !== PASSWORD_ITERATIONS || saltData.algorithm !== "PBKDF2-SHA-256") {
-        throw new Error("AUTH_CONFIGURATION_ERROR");
+        throw new Error("تنظیمات امنیتی ورود کامل نیست؛ لطفاً با مدیر سامانه تماس بگیرید.");
       }
       const material = await derivePasswordMaterial(password, saltData.salt);
       const response = await fetch("/api/auth/accept-invitation", {
@@ -828,7 +833,7 @@ function App() {
       setInviteToken(null);
       setInviteError("");
     } catch (reason) {
-      setInviteError(reason instanceof Error ? reason.message : "فعال‌سازی دعوت ناموفق بود.");
+      setInviteError(safeErrorMessage(error, "فعال‌سازی دعوت ناموفق بود."));
     } finally {
       setIsAcceptingInvite(false);
     }
@@ -853,7 +858,7 @@ function App() {
         challengeId: string; nonce: string;
       };
       if (saltData.iterations !== PASSWORD_ITERATIONS || saltData.algorithm !== "PBKDF2-SHA-256") {
-        throw new Error("AUTH_CONFIGURATION_ERROR");
+        throw new Error("تنظیمات امنیتی ورود کامل نیست؛ لطفاً با مدیر سامانه تماس بگیرید.");
       }
       const material = await derivePasswordMaterial(password, saltData.salt);
       const proof = await createLoginProof(
@@ -878,7 +883,7 @@ function App() {
       setAuthStatus("authenticated");
       setAuthError("");
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : "ورود انجام نشد. دوباره تلاش کنید.");
+      setAuthError(safeErrorMessage(error, "ورود انجام نشد. دوباره تلاش کنید."));
     } finally {
       setIsLoggingIn(false);
     }
@@ -892,7 +897,7 @@ function App() {
         method: "POST",
         credentials: "same-origin",
       });
-      if (!response.ok) throw new Error("LOGOUT_FAILED");
+      if (!response.ok) throw new Error("خروج از سامانه انجام نشد. لطفاً دوباره تلاش کنید.");
       setUser(null);
       setCases([]);
       setSelectedCase(null);
@@ -914,7 +919,7 @@ function App() {
       const body = await response.json() as { cases: CaseRecord[] };
       setCases(body.cases);
     } catch (error) {
-      setCaseError(error instanceof Error ? error.message : "دریافت پرونده‌ها ناموفق بود.");
+      setCaseError(safeErrorMessage(error, "دریافت پرونده‌ها ناموفق بود."));
     } finally {
       setIsLoadingCases(false);
     }
@@ -953,7 +958,7 @@ function App() {
       );
       await refreshCases();
     } catch (error) {
-      setCaseFeedback(error instanceof Error ? error.message : "ثبت پرونده انجام نشد.");
+      setCaseFeedback(safeErrorMessage(error, "ثبت پرونده انجام نشد."));
     } finally {
       setIsSavingCase(false);
     }
@@ -977,7 +982,7 @@ function App() {
       setQuestionCanWrite(body.canWrite);
       setAnswerDrafts(Object.fromEntries(body.questions.map((question) => [question.id, question.response_text ?? ""])));
     } catch (error) {
-      setQuestionError(error instanceof Error ? error.message : "دریافت پرسش‌های کارشناسی ناموفق بود.");
+      setQuestionError(safeErrorMessage(error, "دریافت پرسش‌های کارشناسی ناموفق بود."));
       setQuestions([]);
       setResponsesByQuestion({});
       setQuestionCanWrite(false);
@@ -1014,7 +1019,7 @@ function App() {
         setAssignmentUserId(availableUsers[0]?.id ?? "");
       }
     } catch (reason) {
-      setAssignmentError(reason instanceof Error ? reason.message : "دریافت تخصیص‌ها ناموفق بود.");
+      setAssignmentError(safeErrorMessage(error, "دریافت تخصیص‌ها ناموفق بود."));
       setAssignments([]);
       setAssignableUsers([]);
     } finally {
@@ -1039,7 +1044,7 @@ function App() {
       setAssignmentFeedback(assignmentRole === "LEAD_EXPERT" ? "کارشناس مسئول پرونده به‌روزرسانی شد." : "تخصیص جدید ثبت شد.");
       await refreshAssignments(selectedCase.id);
     } catch (reason) {
-      setAssignmentError(reason instanceof Error ? reason.message : "ثبت تخصیص انجام نشد.");
+      setAssignmentError(safeErrorMessage(error, "ثبت تخصیص انجام نشد."));
     } finally {
       setIsSavingAssignment(false);
     }
@@ -1058,7 +1063,7 @@ function App() {
       setAssignmentFeedback("تخصیص لغو شد و سابقه آن حفظ شد.");
       await refreshAssignments(selectedCase.id);
     } catch (reason) {
-      setAssignmentError(reason instanceof Error ? reason.message : "لغو تخصیص ناموفق بود.");
+      setAssignmentError(safeErrorMessage(error, "لغو تخصیص ناموفق بود."));
     }
   }
 
@@ -1074,7 +1079,7 @@ function App() {
       setParties(body.parties);
       setPartyCanWrite(body.canWrite);
     } catch (error) {
-      setPartyError(error instanceof Error ? error.message : "دریافت طرفین پرونده ناموفق بود.");
+      setPartyError(safeErrorMessage(error, "دریافت طرفین پرونده ناموفق بود."));
       setParties([]);
       setPartyCanWrite(false);
     } finally {
@@ -1100,7 +1105,7 @@ function App() {
       setPartyFeedback("طرف پرونده ثبت شد.");
       await refreshParties(selectedCase.id);
     } catch (error) {
-      setPartyError(error instanceof Error ? error.message : "ثبت طرف پرونده انجام نشد.");
+      setPartyError(safeErrorMessage(error, "ثبت طرف پرونده انجام نشد."));
     } finally {
       setIsSavingParty(false);
     }
@@ -1124,7 +1129,7 @@ function App() {
       setQuestionFeedback("پرسش کارشناسی ثبت شد.");
       await refreshQuestions(selectedCase.id);
     } catch (error) {
-      setQuestionError(error instanceof Error ? error.message : "ثبت پرسش انجام نشد.");
+      setQuestionError(safeErrorMessage(error, "ثبت پرسش انجام نشد."));
     } finally {
       setIsSavingQuestion(false);
     }
@@ -1151,7 +1156,7 @@ function App() {
       setQuestionFeedback("پاسخ کارشناسی ثبت شد.");
       await refreshQuestions(selectedCase.id);
     } catch (error) {
-      setQuestionError(error instanceof Error ? error.message : "ثبت پاسخ انجام نشد.");
+      setQuestionError(safeErrorMessage(error, "ثبت پاسخ انجام نشد."));
     } finally {
       setSavingQuestionId(null);
     }
@@ -1186,7 +1191,7 @@ function App() {
         isAdmin ? refreshAssignments(caseId) : Promise.resolve(),
       ]);
     } catch (error) {
-      setDetailError(error instanceof Error ? error.message : "دریافت جزئیات پرونده ناموفق بود.");
+      setDetailError(safeErrorMessage(error, "دریافت جزئیات پرونده ناموفق بود."));
     } finally {
       setIsLoadingDetail(false);
     }
@@ -1329,7 +1334,7 @@ function App() {
                 <small>{user.roles.map((role) => role.title_fa).join("، ") || "کاربر سامانه"}</small>
               </div>
             </div>
-            <button className="logout-button" type="button" onClick={handleLogout} disabled={isLoggingOut}>
+            <button className="logout-button action-logout" type="button" onClick={handleLogout} disabled={isLoggingOut}>
               {isLoggingOut ? "در حال خروج..." : "خروج"}
             </button>
           </div>
@@ -1344,8 +1349,7 @@ function App() {
               <p>{descriptions[active]}</p>
             </div>
             {active === "dashboard" && (
-              <button className="primary-button" type="button" onClick={() => setActive("cases")}>
-                <span aria-hidden="true">＋</span>
+              <button className="primary-button action-view" type="button" onClick={() => setActive("cases")}>
                 مشاهده پرونده‌ها
               </button>
             )}
@@ -1382,7 +1386,7 @@ function App() {
                     <h2>پرونده‌های اخیر</h2>
                     <p>فقط پرونده‌هایی نمایش داده می‌شوند که دسترسی آن‌ها به حساب شما مجاز است.</p>
                   </div>
-                  <button className="text-button" type="button" onClick={() => setActive("cases")}>
+                  <button className="text-button action-view" type="button" onClick={() => setActive("cases")}>
                     همه پرونده‌ها <span aria-hidden="true">←</span>
                   </button>
                 </div>
@@ -1404,7 +1408,7 @@ function App() {
             <section className="content-card">
               {selectedCase ? (
                 <div className="case-detail">
-                  <button className="text-button detail-back" type="button" onClick={() => setSelectedCase(null)}>← بازگشت به فهرست پرونده‌ها</button>
+                  <button className="text-button detail-back action-back" type="button" onClick={() => setSelectedCase(null)}>← بازگشت به فهرست پرونده‌ها</button>
                   <div className="detail-title-row">
                     <div>
                       <span className="eyebrow">جزئیات پرونده</span>
@@ -1475,7 +1479,7 @@ function App() {
                             </select>
                           </div>
                           <div className="form-actions">
-                            <button className="primary-button" type="submit" disabled={isSavingAssignment || !assignmentUserId || !assignableUsers.some((item) => item.id === assignmentUserId && !assignments.some((current) => current.user_id === item.id && !current.revoked_at) && item.roles.includes(assignmentRole === "REVIEWER" ? "REVIEWER" : "EXPERT"))}>
+                            <button className="primary-button action-assign" type="submit" disabled={isSavingAssignment || !assignmentUserId || !assignableUsers.some((item) => item.id === assignmentUserId && !assignments.some((current) => current.user_id === item.id && !current.revoked_at) && item.roles.includes(assignmentRole === "REVIEWER" ? "REVIEWER" : "EXPERT"))}>
                               {isSavingAssignment ? "در حال ثبت..." : "ثبت تخصیص"}
                             </button>
                           </div>
@@ -1499,7 +1503,7 @@ function App() {
                                 item.assignment_role === "LEAD_EXPERT" ? (
                                   <span className="assignment-transfer-hint">با تعیین مسئول جدید جایگزین می‌شود</span>
                                 ) : (
-                                  <button className="text-button revoke-invite" type="button" onClick={() => void revokeAssignment(item.id)}>لغو</button>
+                                  <button className="text-button revoke-invite action-delete" type="button" onClick={() => void revokeAssignment(item.id)}>لغو</button>
                                 )
                               )}
                             </article>
@@ -1574,7 +1578,7 @@ function App() {
                         </div>
                         <p className="privacy-note">برای حفظ محرمانگی، شناسه ملی در این فرم دریافت نمی‌شود. اتصال به پرونده کارگر یا کارفرمای موجود، در مرحله بعدی مدیریت اشخاص انجام خواهد شد.</p>
                         <div className="form-actions">
-                          <button className="primary-button" type="submit" disabled={isSavingParty || partyForm.displayName.trim().length < 2}>
+                          <button className="primary-button action-add-party" type="submit" disabled={isSavingParty || partyForm.displayName.trim().length < 2}>
                             {isSavingParty ? "در حال ثبت..." : "افزودن طرف پرونده"}
                           </button>
                         </div>
@@ -1628,7 +1632,7 @@ function App() {
                           required
                         />
                         <div className="form-actions">
-                          <button className="primary-button" type="submit" disabled={isSavingQuestion || questionText.trim().length < 5}>
+                          <button className="primary-button action-add-question" type="submit" disabled={isSavingQuestion || questionText.trim().length < 5}>
                             {isSavingQuestion ? "در حال ثبت..." : "ثبت پرسش"}
                           </button>
                         </div>
@@ -1686,7 +1690,7 @@ function App() {
                                   required
                                 />
                                 <div className="form-actions">
-                                  <button className="secondary-button" type="submit" disabled={savingQuestionId === question.id || !(answerDrafts[question.id] ?? "").trim()}>
+                                  <button className="secondary-button action-answer" type="submit" disabled={savingQuestionId === question.id || !(answerDrafts[question.id] ?? "").trim()}>
                                     {savingQuestionId === question.id ? "در حال ثبت..." : "ثبت پاسخ"}
                                   </button>
                                 </div>
@@ -1717,8 +1721,7 @@ function App() {
                       <p>فهرست از API دریافت می‌شود و دسترسی هر پرونده در سمت سرور کنترل می‌شود.</p>
                     </div>
                     {canCreateCase && (
-                      <button className="primary-button" type="button" onClick={() => setIsCreateOpen((value) => !value)}>
-                        <span aria-hidden="true">＋</span>
+                      <button className="primary-button action-create-case" type="button" onClick={() => setIsCreateOpen((value) => !value)}>
                         {isCreateOpen ? "بستن فرم" : "ثبت پرونده"}
                       </button>
                     )}
@@ -1755,8 +1758,8 @@ function App() {
                         </div>
                       </div>
                       <div className="form-actions">
-                        <button className="secondary-button" type="button" onClick={() => { setIsCreateOpen(false); setCaseForm(emptyCaseForm); }}>انصراف</button>
-                        <button className="primary-button" type="submit" disabled={isSavingCase || !caseForm.caseNumber.trim() || caseForm.authorityName.trim().length < 2}>
+                        <button className="secondary-button action-cancel" type="button" onClick={() => { setIsCreateOpen(false); setCaseForm(emptyCaseForm); }}>انصراف</button>
+                        <button className="primary-button action-save" type="submit" disabled={isSavingCase || !caseForm.caseNumber.trim() || caseForm.authorityName.trim().length < 2}>
                           {isSavingCase ? "در حال ثبت..." : "ثبت پرونده"}
                         </button>
                       </div>
@@ -1796,7 +1799,7 @@ function App() {
               <div className="placeholder-icon" aria-hidden="true">{selectedModule.icon}</div>
               <h2>بخش «{selectedModule.title}» در حال آماده‌سازی است</h2>
               <p>ساختار این بخش در نقشه راه کارداد تعریف شده است. پیش از فعال‌سازی، گردش کار، سطح دسترسی و اعتبارسنجی اطلاعات آن پیاده‌سازی و آزمون می‌شود.</p>
-              <button className="secondary-button" type="button" onClick={() => setActive("dashboard")}>بازگشت به داشبورد</button>
+              <button className="secondary-button action-back" type="button" onClick={() => setActive("dashboard")}>بازگشت به داشبورد</button>
             </section>
           )}
         </div>

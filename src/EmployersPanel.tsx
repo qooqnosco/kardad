@@ -156,7 +156,18 @@ async function readError(response: Response): Promise<string> {
     EFFECTIVE_DATE_CONFLICT: "تاریخ شروع نسخه با نسخه دیگری یکسان است؛ تاریخ‌های دفترچه باید بررسی شوند.",
     VALIDATION_FAILED: "برخی داده‌ها با قواعد ثبت سامانه سازگار نیستند.",
   };
-  return messages[code] ?? `عملیات ناموفق بود (کد ${response.status}${code ? ` · ${code}` : ""}).`;
+  if (response.status === 401 || code === "UNAUTHENTICATED") return "نشست شما پایان یافته است؛ دوباره وارد سامانه شوید.";
+  if (response.status === 403 || code === "FORBIDDEN") return "حساب شما مجوز انجام این عملیات را ندارد.";
+  if (response.status === 404) return "اطلاعات درخواستی پیدا نشد یا دیگر در دسترس نیست.";
+  if (response.status === 413) return "حجم فایل یا اطلاعات ارسالی بیش از حد مجاز است.";
+  if (response.status === 429) return "درخواست‌های زیادی ارسال شده است؛ کمی بعد دوباره تلاش کنید.";
+  if (response.status >= 500) return "در حال حاضر سامانه در انجام درخواست با مشکل روبه‌رو شده است؛ کمی بعد دوباره تلاش کنید.";
+  return messages[code] ?? "انجام این درخواست با مشکل روبه‌رو شد؛ لطفاً اطلاعات را بررسی و دوباره تلاش کنید.";
+}
+
+function safeUserError(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message.trim() : "";
+  return /[\u0600-\u06FF]/.test(message) ? message : fallback;
 }
 
 function versionAlreadyExists(
@@ -226,7 +237,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       const body = await response.json() as { employers: EmployerRecord[] };
       setEmployers(body.employers);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "دریافت فهرست کارفرمایان ناموفق بود.");
+      setLoadError(safeUserError(error, "دریافت فهرست کارفرمایان ناموفق بود."));
       setEmployers([]);
     } finally {
       setIsLoading(false);
@@ -254,7 +265,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       setEmployerListFeedback(`کارفرمای «${employer.legal_name}» حذف شد.`);
       await refreshEmployers();
     } catch (error) {
-      setEmployerListError(error instanceof Error ? error.message : "حذف کارفرما ناموفق بود.");
+      setEmployerListError(safeUserError(error, "حذف کارفرما ناموفق بود."));
     } finally {
       setDeletingEmployerId(null);
     }
@@ -323,7 +334,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
         address: existing?.address ?? "",
       });
     } catch (error) {
-      setParseError(error instanceof Error ? error.message : "خواندن فایل Excel ناموفق بود.");
+      setParseError(safeUserError(error, "خواندن فایل Excel ناموفق بود."));
     } finally {
       setIsParsing(false);
       event.target.value = "";
@@ -385,7 +396,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       await refreshEmployers();
       onOpenEmployer(body.employerId);
     } catch (error) {
-      setEmployerError(error instanceof Error ? error.message : "ثبت کارفرما ناموفق بود.");
+      setEmployerError(safeUserError(error, "ثبت کارفرما ناموفق بود."));
     } finally {
       setIsSavingEmployer(false);
     }
@@ -410,7 +421,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       const body = await response.json() as EmployerVersionDetail;
       setVersionDetails((current) => ({ ...current, [versionId]: body }));
     } catch (error) {
-      setVersionDetailError(error instanceof Error ? error.message : "دریافت جدول مزد این نسخه ناموفق بود.");
+      setVersionDetailError(safeUserError(error, "دریافت جدول مزد این نسخه ناموفق بود."));
     } finally {
       setLoadingVersionId((current) => current === versionId ? null : current);
     }
@@ -497,7 +508,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       setEditFeedback("تغییرات مشخصات کارفرما با موفقیت ذخیره شد.");
       await refreshEmployers();
     } catch (error) {
-      setEditError(error instanceof Error ? error.message : "ذخیره تغییرات کارفرما ناموفق بود.");
+      setEditError(safeUserError(error, "ذخیره تغییرات کارفرما ناموفق بود."));
     } finally {
       setIsUpdatingEmployer(false);
     }
@@ -550,7 +561,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       await refreshEmployers();
       onOpenEmployer(body.employerId);
     } catch (error) {
-      setImportError(error instanceof Error ? error.message : "ورود فایل ناموفق بود.");
+      setImportError(safeUserError(error, "ورود فایل ناموفق بود."));
     } finally {
       setIsImporting(false);
     }
@@ -616,7 +627,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                   </button>
                   {isAdmin && (
                     <button
-                      className="employer-delete-button"
+                      className="employer-delete-button action-delete"
                       type="button"
                       disabled={deletingEmployerId === employer.id}
                       onClick={() => void handleDeleteEmployer(employer)}
@@ -639,7 +650,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       {view === "detail" && (
         <section className="content-card employer-detail-page">
           <div className="employer-page-toolbar">
-            <button className="secondary-button" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
+            <button className="secondary-button action-back" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
             <div>
               <h2>{pageEmployer?.legal_name ?? "پرونده کارفرما"}</h2>
               <p>مشخصات کارفرما، نسخه‌های طرح و جداول گروه و مزد</p>
@@ -654,10 +665,9 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                     <div className="employer-detail-heading">
                       <div>
                         <strong>مشخصات کارفرما</strong>
-                        <small>شناسه رکورد: {pageEmployer.id}</small>
                       </div>
                       {isAdmin && editingEmployerId !== pageEmployer.id && (
-                        <button className="employer-edit-button" type="button" onClick={() => startEditingEmployer(pageEmployer)}>ویرایش مشخصات</button>
+                        <button className="employer-edit-button action-edit" type="button" onClick={() => startEditingEmployer(pageEmployer)}>ویرایش مشخصات</button>
                       )}
                     </div>
 
@@ -712,7 +722,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                           <div className="employer-detail-wide"><span>نشانی</span><strong>{pageEmployer.address || "ثبت نشده"}</strong></div>
                         </div>
                         <div className="employer-detail-versions">
-                          <div className="employer-years-heading"><strong>سال‌های جدول مزد</strong>{isAdmin&&<button className="primary-button employer-add-year-button" type="button" onClick={beginNewWage}>＋ افزودن سال</button>}</div>
+                          <div className="employer-years-heading"><strong>سال‌های جدول مزد</strong>{isAdmin&&<button className="primary-button employer-add-year-button action-add-year" type="button" onClick={beginNewWage}>افزودن سال</button>}</div>
                           {pageEmployer.versions.length>0?<div className="employer-year-tabs" role="tablist" aria-label="سال‌های جدول مزد">{pageEmployer.versions.map(version=><button key={version.id} type="button" role="tab" aria-selected={expandedVersionId===version.id} className={`employer-year-tab ${expandedVersionId===version.id?"employer-year-tab-active":""}`} onClick={()=>{setCreatingWage(false);setEditingWageId(null);setExpandedVersionId(version.id);setVersionDetailError("");void loadVersionDetails(pageEmployer.id,version.id);}}><strong>{version.version_label}</strong><small>{new Intl.NumberFormat("fa-IR").format(version.row_count)} گروه</small></button>)}</div>:<p className="employer-catalog-empty">برای این کارفرما جدولی ثبت نشده است. نخستین سال را دستی وارد کنید.</p>}
                         </div>
                         {wageFeedback&&<div className="form-success" role="status">{wageFeedback}</div>}{wageError&&<div className="form-error inline-error" role="alert">{wageError}</div>}
@@ -732,15 +742,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                               <td><input aria-label="امتیاز سنوات" value={row.seniorityPoints} onChange={e=>updateWageRow(row.localId,"seniorityPoints",e.target.value)} /></td>
                               <td><input aria-label="ضریب ردیف" value={row.rowMultiplier} onChange={e=>updateWageRow(row.localId,"rowMultiplier",e.target.value)} inputMode="decimal" /></td>
                               <td><input aria-label="مزد مبنای روزانه ردیف" value={row.rowBaseSalaryRial} onChange={e=>updateWageRow(row.localId,"rowBaseSalaryRial",e.target.value)} inputMode="decimal" /></td>
-                              <td><button type="button" className="employer-remove-wage-row" onClick={()=>setWageDraft(current=>({...current,rows:current.rows.filter(item=>item.localId!==row.localId)}))}>حذف</button></td>
+                              <td><button type="button" className="employer-remove-wage-row action-delete" onClick={()=>setWageDraft(current=>({...current,rows:current.rows.filter(item=>item.localId!==row.localId)}))}>حذف</button></td>
                             </tr>)}
                           </tbody></table></div>
-                          <div className="employer-wage-editor-footer"><button className="secondary-button" type="button" onClick={()=>setWageDraft(current=>({...current,rows:[...current.rows,makeWageRowDraft(current.rows.length+1)]}))}>＋ افزودن ردیف</button><div className="form-actions"><button className="secondary-button" type="button" disabled={savingWage} onClick={()=>{setCreatingWage(false);setEditingWageId(null);setWageError("");}}>انصراف</button><button className="primary-button" type="submit" disabled={savingWage||!wageDraft.rows.length}>{savingWage?"در حال ذخیره...":"ذخیره جدول"}</button></div></div>
+                          <div className="employer-wage-editor-footer"><button className="secondary-button action-add-row" type="button" onClick={()=>setWageDraft(current=>({...current,rows:[...current.rows,makeWageRowDraft(current.rows.length+1)]}))}>افزودن ردیف</button><div className="form-actions"><button className="secondary-button action-cancel" type="button" disabled={savingWage} onClick={()=>{setCreatingWage(false);setEditingWageId(null);setWageError("");}}>انصراف</button><button className="primary-button action-save" type="submit" disabled={savingWage||!wageDraft.rows.length}>{savingWage?"در حال ذخیره...":"ذخیره جدول"}</button></div></div>
                         </form>}
                         {expandedVersionId&&pageEmployer.versions.some(v=>v.id===expandedVersionId)&&<div className="employer-version-detail">
                           {loadingVersionId===expandedVersionId&&<div className="inline-loading">در حال دریافت جدول مزد...</div>}
                           {versionDetailError&&<div className="form-error inline-error" role="alert">{versionDetailError}</div>}
-                          {activeWageDetail && (<><div className="employer-wage-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}{activeWageDetail.version.source_sheet_name?` · شیت: ${activeWageDetail.version.source_sheet_name}`:""}{activeWageDetail.version.source_filename?` · فایل: ${activeWageDetail.version.source_filename}`:""}</small></div><div className="employer-wage-heading-actions"><span className="employer-unit-note">ارقام ریال در روز</span>{isAdmin&&!editingWageId&&!creatingWage&&<button className="employer-edit-button" type="button" onClick={()=>beginEditWage(activeWageDetail)}>ویرایش جدول</button>}</div></div>
+                          {activeWageDetail && (<><div className="employer-wage-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}</small></div><div className="employer-wage-heading-actions"><span className="employer-unit-note">ارقام ریال در روز</span>{isAdmin&&!editingWageId&&!creatingWage&&<button className="employer-edit-button action-edit" type="button" onClick={()=>beginEditWage(activeWageDetail)}>ویرایش جدول</button>}</div></div>
                           {!editingWageId&&!creatingWage&&<><div className="employer-wage-summary"><div><span>ضریب ریالی جدول مزد</span><strong>{formatDecimal(activeWageDetail.version.multiplier_decimal)}</strong></div><div><span>مزد مبنای روزانه</span><strong>{formatRialHundredths(activeWageDetail.version.base_salary_rial_hundredths)} ریال</strong></div><div><span>تعداد گروه‌ها</span><strong>{new Intl.NumberFormat("fa-IR").format(activeWageDetail.rows.length)}</strong></div><div><span>وضعیت بازبینی</span><strong>{activeWageDetail.version.review_status==="VERIFIED"?"تأیید کارشناسی":activeWageDetail.version.review_status==="REJECTED"?"ردشده":"نیازمند بررسی"}</strong></div></div>
                           {activeWageDetail.rows.length>0?<div className="employer-wage-table-scroll"><table className="employer-wage-data-table"><thead><tr><th>گروه</th><th>نرخ پایه سنوات</th><th>مزد شغل روزانه</th><th>امتیاز سنوات</th><th>ضریب ردیف</th><th>مزد مبنای روزانه</th></tr></thead><tbody>{activeWageDetail.rows.map(row=><tr key={row.id}><td>{new Intl.NumberFormat("fa-IR").format(row.job_group)}</td><td>{formatRialHundredths(row.base_seniority_rate_hundredths)}</td><td><strong>{formatRialHundredths(row.job_wage_rial_hundredths)}</strong></td><td>{row.seniority_points===null?"—":new Intl.NumberFormat("fa-IR").format(row.seniority_points)}</td><td>{formatDecimal(row.row_multiplier_decimal||activeWageDetail.version.multiplier_decimal)}</td><td>{formatRialHundredths(row.row_base_salary_rial_hundredths??activeWageDetail.version.base_salary_rial_hundredths)}</td></tr>)}</tbody></table></div>:<div className="question-empty">برای این نسخه ردیفی ثبت نشده است.</div>}</>}
                         <div className="employer-job-catalog">
@@ -793,12 +803,12 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
           <section className="content-card employer-create-page">
             <div className="card-heading employer-create-heading">
               <div>
-                <button className="secondary-button employer-back-button" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
+                <button className="secondary-button employer-back-button action-back" type="button" onClick={onBack}>← بازگشت به فهرست کارفرمایان</button>
                 <h2>کارفرما جدید</h2>
                 <p>مشخصات پایه را دستی ثبت کنید یا دفترچه و جدول مزد را از فایل Excel وارد کنید.</p>
               </div>
               {isAdmin && (
-                <button className="primary-button" type="button" onClick={() => setShowImporter((value) => !value)}>
+                <button className="primary-button action-import" type="button" onClick={() => setShowImporter((value) => !value)}>
                   {showImporter ? "بستن ورود اکسل" : "ورود دفترچه و جدول مزد از Excel"}
                 </button>
               )}
@@ -832,8 +842,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             </div>
             <p className="privacy-note">در نمونه Excel فقط نام کارفرما از عنوان جدول قابل استخراج است؛ شناسه ملی، شماره ثبت، نوع و نشانی در صورت نیاز دستی تکمیل می‌شوند.</p>
             <div className="form-actions">
-              <button className="secondary-button" type="button" onClick={() => { setCreateForm(emptyEmployerForm); setEmployerError(""); }}>انصراف</button>
-              <button className="primary-button" type="submit" disabled={isSavingEmployer || createForm.legalName.trim().length < 2}>
+              <button className="secondary-button action-cancel" type="button" onClick={() => { setCreateForm(emptyEmployerForm); setEmployerError(""); }}>انصراف</button>
+              <button className="primary-button action-save" type="submit" disabled={isSavingEmployer || createForm.legalName.trim().length < 2}>
                 {isSavingEmployer ? "در حال ثبت..." : "ثبت مشخصات"}
               </button>
             </div>
@@ -942,16 +952,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                 <p className="form-error inline-error">سال‌های تکراری را از انتخاب خارج کنید یا نسخه موجود را جداگانه بررسی کنید. داده قبلی هیچ‌گاه خودکار جایگزین نمی‌شود.</p>
               )}
               <div className="import-integrity-note">
-                <strong>اثر انگشت فایل برای تشخیص ورود تکراری:</strong>
-                <code>{parsedFile.checksumSha256}</code>
-                <small>مبالغ ریالی با مقیاس ۱۰۰ (صدم ریال) و بدون گردکردن ذخیره می‌شوند. فایل اصلی در این مرحله جداگانه ذخیره نمی‌شود؛ نام، اثر انگشت و داده‌های استخراج‌شده ثبت می‌شوند. نسخه‌ها با وضعیت «نیازمند بررسی» می‌مانند و تا بازبینی، مبنای محاسبه قطعی نیستند.</small>
+                <strong>کنترل ورود تکراری فایل</strong>
+                <small>سامانه فایل‌های تکراری را شناسایی می‌کند. نسخه‌های واردشده تا زمان بازبینی کارشناسی، برای محاسبات نهایی قابل استناد نیستند.</small>
               </div>
               <div className="form-actions">
-                <button className="secondary-button" type="button" onClick={() => { setParsedFile(null); setIncludedSheets([]); setImportError(""); }}>
+                <button className="secondary-button action-cancel" type="button" onClick={() => { setParsedFile(null); setIncludedSheets([]); setImportError(""); }}>
                   لغو فایل
                 </button>
                 <button
-                  className="primary-button"
+                  className="primary-button action-import"
                   type="submit"
                   disabled={isImporting || selectedSheets.length === 0 || targetEmployer.legalName.trim().length < 2 || (sheetNameMismatches.length > 0 && !confirmMismatch) || duplicateSheets.length > 0}
                 >
