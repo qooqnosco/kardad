@@ -1112,7 +1112,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                         {expandedVersionId&&pageEmployer.versions.some(v=>v.id===expandedVersionId)&&<div className="employer-version-detail">
                           {loadingVersionId===expandedVersionId&&<div className="inline-loading">در حال دریافت جدول مزد...</div>}
                           {versionDetailError&&<div className="form-error inline-error" role="alert">{versionDetailError}</div>}
-                          {activeWageDetail && (<><div className="employer-wage-heading employer-wage-table-heading"><div><strong>جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</strong><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}</small></div><div className="employer-wage-heading-actions">
+                          {activeWageDetail && (<><div className="employer-wage-heading employer-wage-table-heading"><div className="employer-wage-table-title"><strong className="employer-wage-company-name">{pageEmployer.legal_name}</strong><span className="employer-wage-table-title-text">جدول مزد گروه‌های شغلی · سال {activeWageDetail.version.version_label}</span><small>تاریخ اجرا: {formatEffectiveDate(activeWageDetail.version.effective_from)}</small></div><div className="employer-wage-heading-actions">
                             {activeWageDetail.rows.length > 0 && <ExportReportButton
                               title={"جدول مزد گروه‌های شغلی · سال " + activeWageDetail.version.version_label}
                               companyName={pageEmployer.legal_name}

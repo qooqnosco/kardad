@@ -1539,3 +1539,123 @@ button:disabled { cursor: not-allowed; opacity: .6; }
     overflow-wrap: anywhere;
   }
 }
+
+
+/* Match the on-screen employer wage table to the export report layout. */
+.employer-wage-table-heading {
+  position: relative;
+  min-height: 76px;
+  justify-content: center;
+  align-items: center;
+  padding: 2px 92px;
+}
+.employer-wage-table-heading > .employer-wage-table-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+.employer-wage-table-heading .employer-wage-company-name {
+  color: #173a56;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.55;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.employer-wage-table-heading .employer-wage-table-title-text {
+  color: #152b40;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.65;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.employer-wage-table-heading .employer-wage-table-title small {
+  color: #60758a;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.7;
+  text-align: center;
+}
+.employer-wage-table-heading > .employer-wage-heading-actions {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.employer-wage-summary > div {
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
+  padding: 10px 11px;
+  border-color: #d8e3eb;
+  background: linear-gradient(180deg, #f7fafc, #eef4f8);
+  text-align: center;
+}
+.employer-wage-summary span,
+.employer-wage-summary strong {
+  display: block;
+  width: 100%;
+  text-align: center;
+  unicode-bidi: plaintext;
+}
+.employer-wage-summary span {
+  color: #62798d;
+  font-size: 10px;
+  font-weight: 800;
+}
+.employer-wage-summary strong {
+  color: #1b3d59;
+  font-size: 14px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.employer-wage-table-scroll .employer-wage-data-table th,
+.employer-wage-table-scroll .employer-wage-data-table td {
+  text-align: center;
+  vertical-align: middle;
+}
+.employer-wage-table-scroll .employer-wage-data-table th {
+  padding: 8px 5px;
+  color: #1c354d;
+  font-size: 13px;
+  font-weight: 900;
+}
+.employer-wage-table-scroll .employer-wage-data-table td {
+  padding: 8px 5px;
+  color: #172638;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+.employer-wage-table-scroll .employer-wage-data-table td strong {
+  color: #1b3d59;
+  font-size: 14px;
+  font-weight: 900;
+}
+@media (max-width: 720px) {
+  .employer-wage-table-heading {
+    min-height: 92px;
+    padding: 4px 76px;
+  }
+  .employer-wage-table-heading .employer-wage-company-name {
+    font-size: 20px;
+  }
+  .employer-wage-table-heading .employer-wage-table-title-text {
+    font-size: 14px;
+  }
+  .employer-wage-table-heading .employer-wage-table-title small {
+    font-size: 11px;
+  }
+  .employer-wage-table-heading > .employer-wage-heading-actions {
+    left: 0;
+  }
+  .employer-wage-summary > div {
+    min-height: 70px;
+  }
+}
