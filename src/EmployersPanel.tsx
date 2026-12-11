@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   jalaliDateToIso,
   normalizeDigits,
@@ -25,6 +25,8 @@ type EmployerRecord = {
   national_id: string | null;
   registration_number: string | null;
   employer_type: string | null;
+  province: string | null;
+  city: string | null;
   address: string | null;
   status: string;
   versions: EmployerVersion[];
@@ -81,6 +83,8 @@ type EmployerForm = {
   nationalId: string;
   registrationNumber: string;
   employerType: string;
+  province: string;
+  city: string;
   address: string;
 };
 
@@ -89,6 +93,8 @@ const emptyEmployerForm: EmployerForm = {
   nationalId: "",
   registrationNumber: "",
   employerType: "",
+  province: "",
+  city: "",
   address: "",
 };
 
@@ -199,6 +205,14 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   const [employerListError, setEmployerListError] = useState("");
   const [employerListFeedback, setEmployerListFeedback] = useState("");
   const [deletingEmployerId, setDeletingEmployerId] = useState<string | null>(null);
+  const workbookInputRef = useRef<HTMLInputElement>(null);
+  const [employerSearch, setEmployerSearch] = useState("");
+  const [employerSearchField, setEmployerSearchField] = useState("ALL");
+  const [employerTypeFilter, setEmployerTypeFilter] = useState("ALL");
+  const [provinceFilter, setProvinceFilter] = useState("ALL");
+  const [cityFilter, setCityFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [wageYearFilter, setWageYearFilter] = useState("ALL");
   const [versionDetails, setVersionDetails] = useState<Record<string, EmployerVersionDetail>>({});
   const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
   const [loadingVersionId, setLoadingVersionId] = useState<string | null>(null);
@@ -275,6 +289,51 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     void refreshEmployers();
   }, []);
 
+  const employerFilterOptions = useMemo(() => {
+    const unique = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "fa"));
+    return {
+      types: unique(employers.map((employer) => employer.employer_type ?? "")),
+      provinces: unique(employers.map((employer) => employer.province ?? "")),
+      cities: unique(employers.map((employer) => employer.city ?? "")),
+      years: unique(employers.flatMap((employer) => employer.versions.map((version) => version.version_label))),
+    };
+  }, [employers]);
+
+  const filteredEmployers = useMemo(() => {
+    const query = normalizeDigits(employerSearch.trim()).toLocaleLowerCase("fa-IR");
+    const matchesText = (value: string | null | undefined) =>
+      normalizeDigits(value ?? "").toLocaleLowerCase("fa-IR").includes(query);
+    return employers.filter((employer) => {
+      const fields: Record<string, string[]> = {
+        legal_name: [employer.legal_name],
+        national_id: [employer.national_id ?? ""],
+        registration_number: [employer.registration_number ?? ""],
+        employer_type: [employer.employer_type ?? ""],
+        province: [employer.province ?? ""],
+        city: [employer.city ?? ""],
+        address: [employer.address ?? ""],
+      };
+      const values = employerSearchField === "ALL" ? Object.values(fields).flat() : (fields[employerSearchField] ?? []);
+      return (!query || values.some(matchesText))
+        && (employerTypeFilter === "ALL" || employer.employer_type === employerTypeFilter)
+        && (provinceFilter === "ALL" || employer.province === provinceFilter)
+        && (cityFilter === "ALL" || employer.city === cityFilter)
+        && (statusFilter === "ALL" || employer.status === statusFilter)
+        && (wageYearFilter === "ALL" || employer.versions.some((version) => version.version_label === wageYearFilter));
+    });
+  }, [employers, employerSearch, employerSearchField, employerTypeFilter, provinceFilter, cityFilter, statusFilter, wageYearFilter]);
+
+  function resetEmployerFilters() {
+    setEmployerSearch("");
+    setEmployerSearchField("ALL");
+    setEmployerTypeFilter("ALL");
+    setProvinceFilter("ALL");
+    setCityFilter("ALL");
+    setStatusFilter("ALL");
+    setWageYearFilter("ALL");
+  }
+
   const selectedImportEmployer = useMemo(
     () => employers.find((employer) => employer.id === targetEmployerId),
     [employers, targetEmployerId],
@@ -316,6 +375,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     try {
       const parsed = await parseEmployerWorkbook(await file.arrayBuffer(), file.name);
       setParsedFile(parsed);
+      setShowImporter(true);
       const suggestedName = normalizeEmployerNameForDuplicateDetection(parsed.suggestedEmployerName);
       const matchedSheets = parsed.sheets.filter((sheet) =>
         sheet.employerNameInSheet &&
@@ -331,10 +391,13 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
         nationalId: existing?.national_id ?? "",
         registrationNumber: existing?.registration_number ?? "",
         employerType: existing?.employer_type ?? "",
+        province: existing?.province ?? "",
+        city: existing?.city ?? "",
         address: existing?.address ?? "",
       });
     } catch (error) {
       setParseError(safeUserError(error, "خواندن فایل Excel ناموفق بود."));
+      setShowImporter(true);
     } finally {
       setIsParsing(false);
       event.target.value = "";
@@ -358,6 +421,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       nationalId: employer.national_id ?? "",
       registrationNumber: employer.registration_number ?? "",
       employerType: employer.employer_type ?? "",
+      province: employer.province ?? "",
+      city: employer.city ?? "",
       address: employer.address ?? "",
     });
   }
@@ -386,6 +451,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
           nationalId: createForm.nationalId.trim() || undefined,
           registrationNumber: createForm.registrationNumber.trim() || undefined,
           employerType: createForm.employerType.trim() || undefined,
+           province: createForm.province.trim() || undefined,
+           city: createForm.city.trim() || undefined,
           address: createForm.address.trim() || undefined,
         }),
       });
@@ -472,6 +539,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       nationalId: employer.national_id ?? "",
       registrationNumber: employer.registration_number ?? "",
       employerType: employer.employer_type ?? "",
+      province: employer.province ?? "",
+      city: employer.city ?? "",
       address: employer.address ?? "",
     });
     setEditStatus(employer.status as "ACTIVE" | "INACTIVE" | "UNDER_REVIEW");
@@ -499,6 +568,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
           nationalId: editForm.nationalId.trim() || undefined,
           registrationNumber: editForm.registrationNumber.trim() || undefined,
           employerType: editForm.employerType.trim() || undefined,
+           province: editForm.province.trim() || undefined,
+           city: editForm.city.trim() || undefined,
           address: editForm.address.trim() || undefined,
           status: editStatus,
         }),
@@ -534,6 +605,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             nationalId: targetEmployer.nationalId.trim() || undefined,
             registrationNumber: targetEmployer.registrationNumber.trim() || undefined,
             employerType: targetEmployer.employerType.trim() || undefined,
+             province: targetEmployer.province.trim() || undefined,
+             city: targetEmployer.city.trim() || undefined,
             address: targetEmployer.address.trim() || undefined,
           },
           originalFilename: parsedFile.originalFilename,
@@ -565,6 +638,22 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     } finally {
       setIsImporting(false);
     }
+  }
+
+  function openWorkbookPicker() {
+    if (!isAdmin || isParsing || isImporting) return;
+    setParseError("");
+    setImportError("");
+    workbookInputRef.current?.click();
+  }
+
+  function closeImporter() {
+    setShowImporter(false);
+    setParsedFile(null);
+    setIncludedSheets([]);
+    setParseError("");
+    setImportError("");
+    setConfirmMismatch(false);
   }
 
   function toggleSheet(sheetName: string) {
@@ -692,6 +781,14 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                             <input id={`edit-employer-type-${pageEmployer.id}`} value={editForm.employerType} onChange={(event) => setEditForm({ ...editForm, employerType: event.target.value })} maxLength={100} />
                           </div>
                           <div className="field">
+                            <label htmlFor={`edit-employer-province-${pageEmployer.id}`}>استان</label>
+                            <input id={`edit-employer-province-${pageEmployer.id}`} value={editForm.province} onChange={(event) => setEditForm({ ...editForm, province: event.target.value })} maxLength={100} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-employer-city-${pageEmployer.id}`}>شهر</label>
+                            <input id={`edit-employer-city-${pageEmployer.id}`} value={editForm.city} onChange={(event) => setEditForm({ ...editForm, city: event.target.value })} maxLength={100} />
+                          </div>
+                          <div className="field">
                             <label htmlFor={`edit-employer-status-${pageEmployer.id}`}>وضعیت</label>
                             <select id={`edit-employer-status-${pageEmployer.id}`} value={editStatus} onChange={(event) => setEditStatus(event.target.value as "ACTIVE" | "INACTIVE" | "UNDER_REVIEW")}>
                               <option value="ACTIVE">فعال</option>
@@ -718,6 +815,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                           <div><span>شناسه ملی</span><strong>{pageEmployer.national_id || "ثبت نشده"}</strong></div>
                           <div><span>شماره ثبت</span><strong>{pageEmployer.registration_number || "ثبت نشده"}</strong></div>
                           <div><span>نوع کارفرما</span><strong>{pageEmployer.employer_type || "ثبت نشده"}</strong></div>
+                          <div><span>استان</span><strong>{pageEmployer.province || "ثبت نشده"}</strong></div>
+                          <div><span>شهر</span><strong>{pageEmployer.city || "ثبت نشده"}</strong></div>
                           <div><span>وضعیت</span><strong>{pageEmployer.status === "ACTIVE" ? "فعال" : pageEmployer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</strong></div>
                           <div className="employer-detail-wide"><span>نشانی</span><strong>{pageEmployer.address || "ثبت نشده"}</strong></div>
                         </div>
@@ -834,6 +933,14 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
               <div className="field">
                 <label htmlFor="employer-type">نوع کارفرما</label>
                 <input id="employer-type" value={createForm.employerType} onChange={(event) => setCreateForm({ ...createForm, employerType: event.target.value })} maxLength={100} placeholder="برای نمونه: دستگاه اجرایی، شرکت خصوصی..." />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-province">استان</label>
+                <input id="employer-province" value={createForm.province} onChange={(event) => setCreateForm({ ...createForm, province: event.target.value })} maxLength={100} />
+              </div>
+              <div className="field">
+                <label htmlFor="employer-city">شهر</label>
+                <input id="employer-city" value={createForm.city} onChange={(event) => setCreateForm({ ...createForm, city: event.target.value })} maxLength={100} />
               </div>
               <div className="field employer-address-field">
                 <label htmlFor="employer-address">نشانی</label>
