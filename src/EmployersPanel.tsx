@@ -9,6 +9,9 @@ import {
   type ParsedEmployerSheet,
 } from "./employer-workbook";
 import { ExportReportButton, type ExportColumn } from "./ExportReportModal";
+import { JalaliDatePicker } from "./components/JalaliDatePicker";
+import { IranProvinceCitySelect } from "./components/IranProvinceCitySelect";
+import { getCurrentJalaliParts } from "./utils/validation";
 
 function TrashIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3.5 3v7m5-7v7" /></svg>;
@@ -28,7 +31,7 @@ function ExcelImportIcons() {
         <path className="excel-x" d="m6 12 6 8m0-8-6 8" />
       </svg>
       <svg className="employer-import-icon" viewBox="0 0 24 28" focusable="false">
-        <path d="M12 2v15m-6-6 6 6 6-6M3 19v6h18v-6" />
+        <path d="M12 17V2m-6 6 6-6 6 6M3 19v6h18v-6" />
       </svg>
     </span>
   );
@@ -126,18 +129,20 @@ type EmployerForm = {
   address: string;
 };
 
+const DEFAULT_EMPLOYER_PROVINCE = "خوزستان";
+
 const emptyEmployerForm: EmployerForm = {
   legalName: "",
   nationalId: "",
   registrationNumber: "",
   employerType: "",
-  province: "",
+  province: DEFAULT_EMPLOYER_PROVINCE,
   city: "",
   address: "",
 };
 
 function makeWageRowDraft(sourceRowNumber=1):WageRowDraft{return {localId:crypto.randomUUID(),sourceRowNumber,jobGroup:"",baseSeniorityRate:"",jobWageRial:"",seniorityPoints:"",rowMultiplier:"",rowBaseSalaryRial:""};}
-function makeWageVersionDraft():WageVersionDraft{return {versionLabel:"",effectiveFromJalali:"",multiplier:"",baseSalaryRial:"",rows:[makeWageRowDraft()]};}
+function makeWageVersionDraft():WageVersionDraft{const {year}=getCurrentJalaliParts();return {versionLabel:String(year),effectiveFromJalali:`${year}/01/01`,multiplier:"",baseSalaryRial:"",rows:[makeWageRowDraft()]};}
 function hundredthsInput(value:number|null):string{if(value===null||value===undefined)return "";const whole=Math.floor(value/100),fraction=value%100;return fraction?`${whole}.${String(fraction).padStart(2,"0").replace(/0+$/,"")}`:String(whole);}
 function isoJalaliInput(value:string):string{const date=new Date(`${value}T00:00:00Z`);if(Number.isNaN(date.getTime()))return "";const parts=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"UTC"}).formatToParts(date);const get=(type:string)=>normalizeDigits(parts.find(x=>x.type===type)?.value??"");return `${get("year")}/${get("month").padStart(2,"0")}/${get("day").padStart(2,"0")}`;}
 function wageNumber(value:string):string{return normalizeDigits(value.trim()).replace(/[٬,]/g,"").replace(/٫/g,".");}
@@ -429,7 +434,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
         nationalId: existing?.national_id ?? "",
         registrationNumber: existing?.registration_number ?? "",
         employerType: existing?.employer_type ?? "",
-        province: existing?.province ?? "",
+        province: existing ? (existing.province ?? "") : DEFAULT_EMPLOYER_PROVINCE,
         city: existing?.city ?? "",
         address: existing?.address ?? "",
       });
@@ -825,7 +830,12 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                     aria-label={`نمایش پرونده کارفرما: ${employer.legal_name}`}
                     onClick={() => onOpenEmployer(employer.id)}
                   >
-                    <div className="employer-avatar" aria-hidden="true">ک</div>
+                    <div className="employer-avatar" aria-hidden="true">
+                      {employer.legal_name
+                        .replace(/^(شرکت|گروه|مؤسسه|موسسه|کارخانه|کارخانجات|مجتمع|صنایع|تعاونی|بنیاد|سازمان)\s+/u, "")
+                        .trim()
+                        .slice(0, 1) || "ک"}
+                    </div>
                     <div className="employer-info">
                       <strong>{employer.legal_name}</strong>
                       <span>{employer.employer_type || "نوع کارفرما ثبت نشده"} · {employer.status === "ACTIVE" ? "فعال" : employer.status === "INACTIVE" ? "غیرفعال" : "در بررسی"}</span>
@@ -843,7 +853,6 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                         </span>
                       ))}
                     </div>
-                    <span className="employer-row-chevron" aria-hidden="true">←</span>
                   </button>
                   {isAdmin && (
                     <button
@@ -913,14 +922,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                   <label htmlFor="import-employer-kind">نوع کارفرما (اختیاری)</label>
                   <input id="import-employer-kind" value={targetEmployer.employerType} onChange={(event) => setTargetEmployer({ ...targetEmployer, employerType: event.target.value })} maxLength={100} />
                 </div>
-                <div className="field">
-                  <label htmlFor="import-employer-province">استان</label>
-                  <input id="import-employer-province" value={targetEmployer.province} onChange={(event) => setTargetEmployer({ ...targetEmployer, province: event.target.value })} maxLength={100} />
-                </div>
-                <div className="field">
-                  <label htmlFor="import-employer-city">شهر</label>
-                  <input id="import-employer-city" value={targetEmployer.city} onChange={(event) => setTargetEmployer({ ...targetEmployer, city: event.target.value })} maxLength={100} />
-                </div>
+                <IranProvinceCitySelect
+                  provinceId="import-employer-province"
+                  cityId="import-employer-city"
+                  province={targetEmployer.province}
+                  city={targetEmployer.city}
+                  onChange={({ province, city }) =>
+                    setTargetEmployer({ ...targetEmployer, province, city })
+                  }
+                />
                 <div className="field">
                   <label htmlFor="import-employer-address">نشانی (اختیاری)</label>
                   <input id="import-employer-address" value={targetEmployer.address} onChange={(event) => setTargetEmployer({ ...targetEmployer, address: event.target.value })} maxLength={1000} />
@@ -1034,14 +1044,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                             <label htmlFor={`edit-employer-type-${pageEmployer.id}`}>نوع کارفرما</label>
                             <input id={`edit-employer-type-${pageEmployer.id}`} value={editForm.employerType} onChange={(event) => setEditForm({ ...editForm, employerType: event.target.value })} maxLength={100} />
                           </div>
-                          <div className="field">
-                            <label htmlFor={`edit-employer-province-${pageEmployer.id}`}>استان</label>
-                            <input id={`edit-employer-province-${pageEmployer.id}`} value={editForm.province} onChange={(event) => setEditForm({ ...editForm, province: event.target.value })} maxLength={100} />
-                          </div>
-                          <div className="field">
-                            <label htmlFor={`edit-employer-city-${pageEmployer.id}`}>شهر</label>
-                            <input id={`edit-employer-city-${pageEmployer.id}`} value={editForm.city} onChange={(event) => setEditForm({ ...editForm, city: event.target.value })} maxLength={100} />
-                          </div>
+                          <IranProvinceCitySelect
+                            provinceId={`edit-employer-province-${pageEmployer.id}`}
+                            cityId={`edit-employer-city-${pageEmployer.id}`}
+                            province={editForm.province}
+                            city={editForm.city}
+                            onChange={({ province, city }) =>
+                              setEditForm({ ...editForm, province, city })
+                            }
+                          />
                           <div className="field">
                             <label htmlFor={`edit-employer-status-${pageEmployer.id}`}>وضعیت</label>
                             <select id={`edit-employer-status-${pageEmployer.id}`} value={editStatus} onChange={(event) => setEditStatus(event.target.value as "ACTIVE" | "INACTIVE" | "UNDER_REVIEW")}>
@@ -1083,7 +1094,27 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                           <div className="employer-wage-editor-heading"><strong>{creatingWage?"ثبت دستی جدول مزد سال جدید":`ویرایش جدول مزد سال ${wageDraft.versionLabel}`}</strong><small>مبالغ را به ریال در روز وارد کنید. پس از ویرایش، نسخه نیازمند بازبینی مجدد خواهد بود.</small></div>
                           <div className="employer-wage-editor-meta">
                             <label>سال شمسی<input value={wageDraft.versionLabel} onChange={e=>setWageDraft({...wageDraft,versionLabel:e.target.value})} maxLength={4} readOnly={Boolean(editingWageId)} required /></label>
-                            <label>تاریخ شروع اعتبار<input value={wageDraft.effectiveFromJalali} onChange={e=>setWageDraft({...wageDraft,effectiveFromJalali:e.target.value})} placeholder="۱۴۰۴/۰۱/۰۱" required /></label>
+                            <div className="employer-wage-meta-field">
+                              <span>تاریخ شروع اعتبار</span>
+                              <JalaliDatePicker
+                                value={wageDraft.effectiveFromJalali}
+                                onChange={(nextValue) => {
+                                  const nextYear = nextValue.slice(0, 4);
+                                  setWageDraft((current) => ({
+                                    ...current,
+                                    effectiveFromJalali: nextValue,
+                                    versionLabel:
+                                      !editingWageId && (!current.versionLabel.trim() || current.versionLabel.trim() === current.effectiveFromJalali.slice(0, 4))
+                                        ? nextYear
+                                        : current.versionLabel,
+                                  }));
+                                }}
+                                minYear={1370}
+                                maxYear={1420}
+                                placeholder="انتخاب تاریخ شروع اعتبار..."
+                                showTodayButton
+                              />
+                            </div>
                             <label>ضریب ریالی جدول<input value={wageDraft.multiplier} onChange={e=>setWageDraft({...wageDraft,multiplier:e.target.value})} inputMode="decimal" /></label>
                             <label>مزد مبنای روزانه (ریال)<input value={wageDraft.baseSalaryRial} onChange={e=>setWageDraft({...wageDraft,baseSalaryRial:e.target.value})} inputMode="decimal" /></label>
                           </div>
@@ -1238,14 +1269,15 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                 <label htmlFor="employer-type">نوع کارفرما</label>
                 <input id="employer-type" value={createForm.employerType} onChange={(event) => setCreateForm({ ...createForm, employerType: event.target.value })} maxLength={100} placeholder="برای نمونه: دستگاه اجرایی، شرکت خصوصی..." />
               </div>
-              <div className="field">
-                <label htmlFor="employer-province">استان</label>
-                <input id="employer-province" value={createForm.province} onChange={(event) => setCreateForm({ ...createForm, province: event.target.value })} maxLength={100} />
-              </div>
-              <div className="field">
-                <label htmlFor="employer-city">شهر</label>
-                <input id="employer-city" value={createForm.city} onChange={(event) => setCreateForm({ ...createForm, city: event.target.value })} maxLength={100} />
-              </div>
+              <IranProvinceCitySelect
+                provinceId="employer-province"
+                cityId="employer-city"
+                province={createForm.province}
+                city={createForm.city}
+                onChange={({ province, city }) =>
+                  setCreateForm({ ...createForm, province, city })
+                }
+              />
               <div className="field employer-address-field">
                 <label htmlFor="employer-address">نشانی</label>
                 <textarea id="employer-address" value={createForm.address} onChange={(event) => setCreateForm({ ...createForm, address: event.target.value })} maxLength={1000} rows={2} />

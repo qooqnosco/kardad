@@ -1,8 +1,30 @@
 import { useEffect, useState, type FormEvent } from "react";
+import {
+  BookMarked,
+  BookOpen,
+  Briefcase,
+  Building2,
+  Calculator,
+  FileBarChart2,
+  FileText,
+  FolderKanban,
+  LayoutDashboard,
+  PlusCircle,
+  Scale,
+  Search,
+  Settings,
+  ShieldCheck,
+  Table2,
+  UserCog,
+  Users,
+} from "lucide-react";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { createLoginProof, derivePasswordMaterial } from "./password";
 import { EmployersPanel } from "./EmployersPanel";
 import { ExportReportButton } from "./ExportReportModal";
+import { ModernRtlSidebar, type SidebarGroup } from "./ModernRtlSidebar";
+import { JalaliDatePicker } from "./components/JalaliDatePicker";
+import { jalaliToGregorianIso } from "./utils/validation";
 
 const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
@@ -19,17 +41,118 @@ const modules = [
   { id: "users", title: "کاربران و دسترسی‌ها", icon: "♧", group: "مدیریت" },
 ] as const;
 
-const navGroupTones: Record<string, string> = {
-  "اصلی": "blue",
-  "پرونده‌ها": "teal",
-  "اطلاعات پایه": "violet",
-  "محاسبات": "amber",
-  "خروجی‌ها": "rose",
-  "مدیریت": "slate",
-};
-
 type ModuleId = (typeof modules)[number]["id"];
 type AuthStatus = "loading" | "anonymous" | "authenticated";
+
+function NavModuleIcon({ id }: { id: ModuleId }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+    focusable: false,
+  };
+  switch (id) {
+    case "dashboard":
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+          <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+          <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+        </svg>
+      );
+    case "cases":
+      return (
+        <svg {...common}>
+          <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" />
+          <path d="M9 13h6" />
+        </svg>
+      );
+    case "employers":
+      return (
+        <svg {...common}>
+          <path d="M4 20h16" />
+          <path d="M6 20V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v14" />
+          <path d="M14 10h4a1 1 0 0 1 1 1v9" />
+          <path d="M9 9h2M9 13h2" />
+        </svg>
+      );
+    case "employerNew":
+      return (
+        <svg {...common}>
+          <path d="M4 20h10" />
+          <path d="M6 20V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v5" />
+          <path d="M17 13v6M14 16h6" />
+        </svg>
+      );
+    case "workers":
+      return (
+        <svg {...common}>
+          <circle cx="9.5" cy="8" r="3.2" />
+          <path d="M4 19a5.5 5.5 0 0 1 11 0" />
+          <path d="M16 11a2.5 2.5 0 1 0 0-5" />
+          <path d="M19.5 19a4.2 4.2 0 0 0-3-3.9" />
+        </svg>
+      );
+    case "handbooks":
+      return (
+        <svg {...common}>
+          <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v18H7.5A2.5 2.5 0 0 0 5 22V4.5Z" />
+          <path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H19" />
+          <path d="M9.5 7.5h6M9.5 11h4.5" />
+        </svg>
+      );
+    case "jobs":
+      return (
+        <svg {...common}>
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m20 20-4.2-4.2" />
+          <path d="M8.5 11h5" />
+        </svg>
+      );
+    case "wages":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M3 10h18M9 10v10M15 10v10" />
+        </svg>
+      );
+    case "calculator":
+      return (
+        <svg {...common}>
+          <rect x="5" y="3" width="14" height="18" rx="2.5" />
+          <path d="M8.5 7.5h7" />
+          <path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" />
+        </svg>
+      );
+    case "reviews":
+      return (
+        <svg {...common}>
+          <path d="M12 3 4.5 6.5V12c0 4.6 3.2 7.8 7.5 9 4.3-1.2 7.5-4.4 7.5-9V6.5L12 3Z" />
+          <path d="m9 12.2 2 2 4-4.2" />
+        </svg>
+      );
+    case "reports":
+      return (
+        <svg {...common}>
+          <path d="M6 3h9l4 4v14H6V3Z" />
+          <path d="M14 3v5h5" />
+          <path d="M9.5 13h5M9.5 16.5h5M9.5 9.5h2" />
+        </svg>
+      );
+    case "users":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 19.5a7 7 0 0 1 14 0" />
+        </svg>
+      );
+  }
+}
 
 type UserRole = { code: string; title_fa: string };
 type AuthUser = {
@@ -290,31 +413,176 @@ function Brand() {
 
 function LoginScreen({
   onLogin,
+  onBootstrapped,
   busy,
   error,
 }: {
   onLogin: (identifier: string, password: string) => Promise<void>;
+  onBootstrapped: () => Promise<void>;
   busy: boolean;
   error: string;
 }) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [needsBootstrap, setNeedsBootstrap] = useState(false);
+  const [needsPepperReset, setNeedsPepperReset] = useState(false);
+  const [setupMode, setSetupMode] = useState(false);
+  const [pepperResetMode, setPepperResetMode] = useState(false);
+  const [displayName, setDisplayName] = useState("");
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [setupError, setSetupError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/preview/bootstrap-status", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : { needsBootstrap: false, needsPepperReset: false }))
+      .then((data: { needsBootstrap?: boolean; needsPepperReset?: boolean }) => {
+        if (data.needsBootstrap) setNeedsBootstrap(true);
+        if (data.needsPepperReset) {
+          setNeedsPepperReset(true);
+          setPepperResetMode(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await onLogin(identifier.trim(), password);
+    if (!setupMode && !pepperResetMode) {
+      await onLogin(identifier.trim(), password);
+      return;
+    }
+    setSetupError("");
+    if (password.length < 14 || password.length > 128) {
+      setSetupError("گذرواژه مدیر باید بین ۱۴ تا ۱۲۸ نویسه باشد.");
+      return;
+    }
+    setSetupBusy(true);
+    try {
+      const trimmed = identifier.trim();
+      if (pepperResetMode) {
+        const saltRes = await fetch("/api/preview/pepper-reset-salt", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier: trimmed }),
+        });
+        if (!saltRes.ok) {
+          setSetupError("خطا در دریافت نمک احراز هویت برای بازنشانی گذرواژه مدیر.");
+          return;
+        }
+        const { salt } = (await saltRes.json()) as { salt: string };
+        const material = await derivePasswordMaterial(password, salt);
+        const resetRes = await fetch("/api/preview/pepper-reset", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            identifier: trimmed,
+            salt: material.salt,
+            verifier: material.verifier,
+          }),
+        });
+        if (!resetRes.ok) {
+          const data = (await resetRes.json().catch(() => ({}))) as { error?: string };
+          if (data.error === "ADMIN_NOT_FOUND") {
+            setSetupError("حساب مدیر فعالی با این شماره همراه یا رایانامه در پایگاه داده یافت نشد.");
+          } else {
+            setSetupError("بازنشانی گذرواژه انجام نشد؛ اطلاعات را بررسی کنید.");
+          }
+          return;
+        }
+        setNeedsPepperReset(false);
+        setPepperResetMode(false);
+        await onBootstrapped();
+        return;
+      }
+
+      const payload = trimmed.includes("@")
+        ? { email: trimmed.toLowerCase() }
+        : { mobile: trimmed };
+      const saltRes = await fetch("/api/preview/bootstrap-salt", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!saltRes.ok) {
+        setSetupError("خطا در دریافت نمک احراز هویت برای راه‌اندازی مدیر اولیه.");
+        return;
+      }
+      const { salt } = (await saltRes.json()) as { salt: string };
+      const material = await derivePasswordMaterial(password, salt);
+      const bootRes = await fetch("/api/preview/bootstrap", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: displayName.trim(),
+          ...payload,
+          salt: material.salt,
+          verifier: material.verifier,
+        }),
+      });
+      if (!bootRes.ok) {
+        setSetupError("ثبت مدیر اولیه انجام نشد؛ ورودی‌ها را بررسی کنید.");
+        return;
+      }
+      setNeedsBootstrap(false);
+      setSetupMode(false);
+      await onBootstrapped();
+    } catch (err) {
+      setSetupError(err instanceof Error ? err.message : "خطا در ثبت اطلاعات مدیر.");
+    } finally {
+      setSetupBusy(false);
+    }
   }
+
+  const isSpecialMode = setupMode || pepperResetMode;
 
   return (
     <main className="auth-layout">
       <section className="auth-card" aria-labelledby="login-title">
         <Brand />
         <div className="auth-intro">
-          <span className="eyebrow">دسترسی امن به پرونده‌ها</span>
-          <h1 id="login-title">ورود به کارداد</h1>
-          <p>برای ادامه، با حساب کاربری اختصاصی خود وارد شوید.</p>
+          <span className="eyebrow">
+            {pepperResetMode
+              ? "بازنشانی یک‌باره پس از تغییر AUTH_PEPPER"
+              : setupMode
+                ? "راه‌اندازی یک‌باره مدیر سامانه"
+                : "دسترسی امن به پرونده‌ها"}
+          </span>
+          <h1 id="login-title">
+            {pepperResetMode
+              ? "تنظیم گذرواژه جدید مدیر"
+              : setupMode
+                ? "ایجاد مدیر اولیه کارداد"
+                : "ورود به کارداد"}
+          </h1>
+          <p>
+            {pepperResetMode
+              ? "کلید AUTH_PEPPER جدید روی پایگاه داده D1 فعال شد. رایانامه یا شماره همراه حساب مدیر فعلی و گذرواژه جدید (حداقل ۱۴ نویسه) را وارد کنید تا بدون تغییر در اطلاعات پرونده‌ها وارد شوید."
+              : setupMode
+                ? "پایگاه داده فعلی خالی است؛ برای ورود به سامانه، حساب مدیر اولیه را با گذرواژه حداقل ۱۴ نویسه‌ای ثبت کنید."
+                : "برای ادامه، با حساب کاربری اختصاصی خود وارد شوید."}
+          </p>
         </div>
         <form className="auth-form" onSubmit={submit}>
+          {setupMode && (
+            <>
+              <label htmlFor="bootstrap-name">نام و نام خانوادگی مدیر</label>
+              <input
+                id="bootstrap-name"
+                name="displayName"
+                type="text"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                placeholder="نام کامل مدیر سامانه"
+                required
+                minLength={2}
+                maxLength={120}
+              />
+            </>
+          )}
           <label htmlFor="login-identifier">شماره همراه یا رایانامه</label>
           <input
             id="login-identifier"
@@ -328,26 +596,83 @@ function LoginScreen({
             required
             maxLength={254}
           />
-          <label htmlFor="login-password">گذرواژه</label>
+          <label htmlFor="login-password">
+            {isSpecialMode ? "گذرواژه جدید (حداقل ۱۴ نویسه)" : "گذرواژه"}
+          </label>
           <input
             id="login-password"
             name="password"
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            autoComplete="current-password"
-            placeholder="گذرواژه حساب کاربری"
+            autoComplete={isSpecialMode ? "new-password" : "current-password"}
+            placeholder={isSpecialMode ? "حداقل ۱۴ نویسه" : "گذرواژه حساب کاربری"}
             required
             maxLength={128}
           />
-          {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="primary-button auth-submit action-login" type="submit" disabled={busy || !identifier.trim() || !password}>
-            {busy ? "در حال بررسی..." : "ورود امن"}
+          {(isSpecialMode ? setupError : error) && (
+            <div className="form-error" role="alert">
+              {isSpecialMode ? setupError : error}
+            </div>
+          )}
+          <button
+            className="primary-button auth-submit action-login"
+            type="submit"
+            disabled={
+              (isSpecialMode ? setupBusy : busy) ||
+              !identifier.trim() ||
+              !password ||
+              (setupMode && displayName.trim().length < 2)
+            }
+          >
+            {pepperResetMode
+              ? setupBusy
+                ? "در حال بازنشانی گذرواژه (PBKDF2)..."
+                : "ذخیره گذرواژه جدید و ورود"
+              : setupMode
+                ? setupBusy
+                  ? "در حال ساخت مدیر (PBKDF2)..."
+                  : "ثبت مدیر اولیه و ورود"
+                : busy
+                  ? "در حال بررسی..."
+                  : "ورود امن"}
           </button>
         </form>
-        <div className="auth-note">
-          ایجاد حساب از این صفحه امکان‌پذیر نیست. حساب‌های کارشناسی باید از مسیر مدیریت امن سامانه ایجاد شوند.
-        </div>
+        {needsPepperReset && (
+          <div className="auth-note">
+            <button
+              type="button"
+              className="secondary-button"
+              style={{ width: "100%" }}
+              onClick={() => {
+                setPepperResetMode((v) => !v);
+                setSetupError("");
+              }}
+            >
+              {pepperResetMode ? "بازگشت به صفحه ورود" : "بازنشانی یک‌باره گذرواژه مدیر"}
+            </button>
+          </div>
+        )}
+        {needsBootstrap && (
+          <div className="auth-note">
+            <button
+              type="button"
+              className="secondary-button"
+              style={{ width: "100%" }}
+              onClick={() => {
+                setSetupMode((v) => !v);
+                setSetupError("");
+              }}
+            >
+              {setupMode ? "بازگشت به صفحه ورود" : "راه‌اندازی یک‌باره مدیر اولیه (پایگاه داده خالی است)"}
+            </button>
+          </div>
+        )}
+        {!needsBootstrap && (
+          <div className="auth-note">
+            ایجاد حساب از این صفحه امکان‌پذیر نیست. حساب‌های کارشناسی باید از مسیر مدیریت امن سامانه ایجاد شوند.
+          </div>
+        )}
         <div className="auth-footer">کلیه درخواست‌ها با نشست امن و کنترل دسترسی سمت سرور بررسی می‌شوند.</div>
       </section>
     </main>
@@ -735,7 +1060,6 @@ function App() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [active, setActive] = useState<ModuleId>("dashboard");
-  const [collapsedNavGroups, setCollapsedNavGroups] = useState<string[]>([]);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [selectedEmployerId, setSelectedEmployerId] = useState<string | null>(null);
   const [cases, setCases] = useState<CaseRecord[]>([]);
@@ -779,17 +1103,147 @@ function App() {
   const [assignmentRole, setAssignmentRole] = useState<CaseAssignment["assignment_role"]>("LEAD_EXPERT");
 
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
-  const groups = [...new Set(modules.map((item) => item.group))];
-  const areAllNavGroupsCollapsed = groups.every((group) => collapsedNavGroups.includes(group));
+  const sectionToneByGroup: Record<string, string> = {
+    "اصلی": "blue",
+    "پرونده‌ها": "emerald",
+    "اطلاعات پایه": "violet",
+    "محاسبات": "amber",
+    "خروجی‌ها": "rose",
+    "مدیریت": "slate",
+  };
+  const activeSectionTone = sectionToneByGroup[selectedModule.group] ?? "blue";
   const canCreateCase = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN" || role.code === "EXPERT"));
   const isAdmin = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN"));
   const openCases = cases.filter((record) => record.status === "OPEN" || record.status === "IN_PROGRESS").length;
 
-  useEffect(() => {
-    setCollapsedNavGroups((current) =>
-      current.filter((group) => group !== selectedModule.group)
-    );
-  }, [selectedModule.group]);
+  const sidebarGroups: SidebarGroup[] = [
+    {
+      key: "GROUP_MAIN",
+      label: "داشبورد کارشناسی",
+      icon: LayoutDashboard,
+      accentHex: "#2563EB",
+      accentToHex: "#1D4ED8",
+      directMenuKey: "dashboard",
+      children: [],
+    },
+    {
+      key: "GROUP_CASES",
+      label: "پرونده‌ها",
+      icon: FolderKanban,
+      accentHex: "#059669",
+      accentToHex: "#047857",
+      badgeCount: openCases > 0 ? openCases : undefined,
+      children: [
+        {
+          key: "cases",
+          label: "پرونده‌های کارشناسی",
+          icon: Briefcase,
+          accentHex: "#0284C7",
+          badgeCount: openCases > 0 ? openCases : undefined,
+        },
+        {
+          key: "employers",
+          label: "کارفرمایان",
+          icon: Building2,
+          accentHex: "#0D9488",
+        },
+        ...(isAdmin
+          ? [
+              {
+                key: "employerNew",
+                label: "کارفرما جدید",
+                icon: PlusCircle,
+                accentHex: "#059669",
+              },
+            ]
+          : []),
+        {
+          key: "workers",
+          label: "کارگران و سوابق اشتغال",
+          icon: Users,
+          accentHex: "#0891B2",
+        },
+      ],
+    },
+    {
+      key: "GROUP_BASE",
+      label: "اطلاعات پایه",
+      icon: BookOpen,
+      accentHex: "#7C3AED",
+      accentToHex: "#6D28D9",
+      children: [
+        {
+          key: "handbooks",
+          label: "دفترچه‌های مشاغل",
+          icon: BookMarked,
+          accentHex: "#7C3AED",
+        },
+        {
+          key: "jobs",
+          label: "بانک مشاغل",
+          icon: Search,
+          accentHex: "#6366F1",
+        },
+        {
+          key: "wages",
+          label: "منابع و جداول مزد",
+          icon: Table2,
+          accentHex: "#8B5CF6",
+        },
+      ],
+    },
+    {
+      key: "GROUP_CALC",
+      label: "محاسبات",
+      icon: Calculator,
+      accentHex: "#D97706",
+      accentToHex: "#B45309",
+      children: [
+        {
+          key: "calculator",
+          label: "محاسبه‌گر مابه‌التفاوت",
+          icon: Calculator,
+          accentHex: "#D97706",
+        },
+        {
+          key: "reviews",
+          label: "کنترل مغایرت‌ها",
+          icon: ShieldCheck,
+          accentHex: "#EA580C",
+        },
+      ],
+    },
+    {
+      key: "GROUP_REPORTS",
+      label: "خروجی‌ها",
+      icon: FileBarChart2,
+      accentHex: "#E11D48",
+      accentToHex: "#BE123C",
+      children: [
+        {
+          key: "reports",
+          label: "گزارش‌های کارشناسی",
+          icon: FileText,
+          accentHex: "#E11D48",
+        },
+      ],
+    },
+    {
+      key: "GROUP_ADMIN",
+      label: "مدیریت",
+      icon: Settings,
+      accentHex: "#475569",
+      accentToHex: "#334155",
+      children: [
+        {
+          key: "users",
+          label: "کاربران و دسترسی‌ها",
+          icon: UserCog,
+          accentHex: "#475569",
+        },
+      ],
+    },
+  ];
 
   useEffect(() => {
     if (!isMobileNavOpen) return;
@@ -984,8 +1438,24 @@ function App() {
     };
     if (caseForm.authorityBranch.trim()) payload.authorityBranch = caseForm.authorityBranch.trim();
     if (caseForm.caseSubject.trim()) payload.caseSubject = caseForm.caseSubject.trim();
-    if (caseForm.appointmentDate) payload.appointmentDate = caseForm.appointmentDate;
-    if (caseForm.dueDate) payload.dueDate = caseForm.dueDate;
+    if (caseForm.appointmentDate) {
+      const isoAppointment = jalaliToGregorianIso(caseForm.appointmentDate);
+      if (!isoAppointment) {
+        setCaseFeedback("تاریخ قرار کارشناسی معتبر نیست.");
+        setIsSavingCase(false);
+        return;
+      }
+      payload.appointmentDate = isoAppointment;
+    }
+    if (caseForm.dueDate) {
+      const isoDue = jalaliToGregorianIso(caseForm.dueDate);
+      if (!isoDue) {
+        setCaseFeedback("تاریخ مهلت پاسخ معتبر نیست.");
+        setIsSavingCase(false);
+        return;
+      }
+      payload.dueDate = isoDue;
+    }
 
     try {
       const response = await fetch("/api/cases", {
@@ -1268,98 +1738,41 @@ function App() {
   }
 
   if (authStatus === "anonymous" || !user) {
-    return <LoginScreen onLogin={handleLogin} busy={isLoggingIn} error={authError} />;
+    return (
+      <LoginScreen
+        onLogin={handleLogin}
+        onBootstrapped={async () => {
+          const currentUser = await fetchCurrentUser();
+          setUser(currentUser);
+          setAuthStatus("authenticated");
+        }}
+        busy={isLoggingIn}
+        error={authError}
+      />
+    );
   }
 
   return (
     <div className="app-shell">
-      <aside
-        className={`sidebar ${isMobileNavOpen ? "mobile-nav-open" : ""}`}
-        id="app-navigation-sidebar"
-        aria-label="ناوبری اصلی کارداد"
-      >
-        <div className="sidebar-brand-row">
-          <Brand />
-          <button
-            className="nav-toggle-all"
-            type="button"
-            title={areAllNavGroupsCollapsed ? "باز کردن همه بخش‌ها" : "بستن همه بخش‌ها"}
-            aria-label={areAllNavGroupsCollapsed ? "باز کردن همه گروه‌های منو" : "بستن همه گروه‌های منو"}
-            aria-pressed={!areAllNavGroupsCollapsed}
-            onClick={() => setCollapsedNavGroups(areAllNavGroupsCollapsed ? [] : groups)}
-          >
-            <span aria-hidden="true">{areAllNavGroupsCollapsed ? "⌄" : "⌃"}</span>
-          </button>
-        </div>
-        <div className="sidebar-divider" />
-        <nav className="navigation" aria-label="منوی اصلی">
-          {groups.map((group, groupIndex) => {
-            const groupItems = modules.filter(
-              (item) => item.group === group && (item.id !== "employerNew" || isAdmin)
-            );
-            const isCollapsed = collapsedNavGroups.includes(group);
-            const groupId = `nav-group-links-${groupIndex}`;
-            const isActiveGroup = group === selectedModule.group;
+      <ModernRtlSidebar
+        brandTitle="کارداد"
+        brandSubtitle="سامانه کارشناسی"
+        brandIcon={Scale}
+        groups={sidebarGroups}
+        activeKey={active}
+        onSelect={(menuKey) => {
+          setActive(menuKey as ModuleId);
+          setSelectedEmployerId(null);
+          setSelectedCase(null);
+          setDetailError("");
+        }}
+        mobileOpen={isMobileNavOpen}
+        onMobileClose={() => setIsMobileNavOpen(false)}
+        primaryColor="#2563EB"
+        primaryHoverColor="#1D4ED8"
+      />
 
-            const tone = navGroupTones[group] ?? "blue";
-
-            return (
-              <section className={`nav-group nav-tone-${tone} ${isActiveGroup ? "nav-group-active" : ""}`} key={group}>
-                <button
-                  className="nav-group-title"
-                  type="button"
-                  aria-expanded={!isCollapsed}
-                  aria-controls={groupId}
-                  onClick={() => setCollapsedNavGroups((current) =>
-                    current.includes(group)
-                      ? current.filter((item) => item !== group)
-                      : [...current, group]
-                  )}
-                >
-                  <span className="nav-group-label">{group}</span>
-                  <span className="nav-group-count" aria-hidden="true">{groupItems.length}</span>
-                  <span className={`nav-group-chevron ${isCollapsed ? "is-collapsed" : ""}`} aria-hidden="true">⌄</span>
-                </button>
-                <div className="nav-group-items" id={groupId} hidden={isCollapsed}>
-                  {groupItems.map((item) => (
-                    <button
-                      className={`nav-item ${item.id === "employerNew" ? "nav-sub-item" : ""} ${active === item.id ? "active" : ""}`}
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setActive(item.id);
-                        setSelectedEmployerId(null);
-                        setSelectedCase(null);
-                        setDetailError("");
-                        setIsMobileNavOpen(false);
-                      }}
-                      aria-current={active === item.id ? "page" : undefined}
-                    >
-                      <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-                      <span>{item.title}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </nav>
-
-        <div className="sidebar-footer">
-          <span className="status-dot status-dot-online" />
-          نشست معتبر
-        </div>
-      </aside>
-      {isMobileNavOpen && (
-        <button
-          className="mobile-nav-backdrop"
-          type="button"
-          aria-label="بستن منوی ناوبری"
-          onClick={() => setIsMobileNavOpen(false)}
-        />
-      )}
-
-      <main className="main-area">
+      <main className="main-area" data-section-tone={activeSectionTone}>
         <header className="topbar">
           <button
             className="mobile-nav-toggle"
@@ -1372,7 +1785,11 @@ function App() {
             <span aria-hidden="true">{isMobileNavOpen ? "×" : "☰"}</span>
             <span>فهرست</span>
           </button>
-          <div className="breadcrumb">کارداد <span>/</span> {selectedModule.title}</div>
+          <div className="breadcrumb">
+            <span className="breadcrumb-root">کارداد</span>
+            <span className="breadcrumb-sep">/</span>
+            <strong className="breadcrumb-current">{selectedModule.title}</strong>
+          </div>
           <div className="topbar-center">
             <div className="topbar-system-title">سامانه مدیریت امور کارشناسی</div>
             <time className="topbar-clock" dateTime={headerNow.toISOString()} aria-label="تاریخ و ساعت تهران">
@@ -1410,23 +1827,35 @@ function App() {
           {active === "dashboard" && (
             <>
               <section className="metrics-grid" aria-label="نمای کلی سامانه">
-                <article className="metric-card">
-                  <div className="metric-label">پرونده‌های بارگذاری‌شده</div>
+                <article className="metric-card metric-tone-blue">
+                  <div className="metric-card-top">
+                    <div className="metric-label">پرونده‌های بارگذاری‌شده</div>
+                    <div className="metric-icon" aria-hidden="true"><NavModuleIcon id="cases" /></div>
+                  </div>
                   <div className="metric-value">{isLoadingCases ? "…" : cases.length}</div>
                   <div className="metric-note">حداکثر ۵۰ پرونده اخیر قابل دسترسی</div>
                 </article>
-                <article className="metric-card">
-                  <div className="metric-label">پرونده‌های باز در فهرست فعلی</div>
+                <article className="metric-card metric-tone-teal">
+                  <div className="metric-card-top">
+                    <div className="metric-label">پرونده‌های باز در فهرست فعلی</div>
+                    <div className="metric-icon" aria-hidden="true"><NavModuleIcon id="reviews" /></div>
+                  </div>
                   <div className="metric-value">{isLoadingCases ? "…" : openCases}</div>
                   <div className="metric-note">شامل پرونده‌های باز و در حال رسیدگی</div>
                 </article>
-                <article className="metric-card">
-                  <div className="metric-label">نقش‌های حساب کاربری</div>
+                <article className="metric-card metric-tone-indigo">
+                  <div className="metric-card-top">
+                    <div className="metric-label">نقش‌های حساب کاربری</div>
+                    <div className="metric-icon" aria-hidden="true"><NavModuleIcon id="users" /></div>
+                  </div>
                   <div className="metric-value">{user.roles.length}</div>
                   <div className="metric-note">بر اساس مجوزهای ثبت‌شده در سامانه</div>
                 </article>
-                <article className="metric-card">
-                  <div className="metric-label">محاسبات نهایی</div>
+                <article className="metric-card metric-tone-slate">
+                  <div className="metric-card-top">
+                    <div className="metric-label">محاسبات نهایی</div>
+                    <div className="metric-icon" aria-hidden="true"><NavModuleIcon id="calculator" /></div>
+                  </div>
                   <div className="metric-value">—</div>
                   <div className="metric-note">موتور محاسبه هنوز فعال نشده است</div>
                 </article>
@@ -1805,12 +2234,28 @@ function App() {
                           <input id="authority-branch" value={caseForm.authorityBranch} onChange={(event) => setCaseForm({ ...caseForm, authorityBranch: event.target.value })} maxLength={200} />
                         </div>
                         <div className="field">
-                          <label htmlFor="appointment-date">تاریخ قرار کارشناسی</label>
-                          <input id="appointment-date" type="date" value={caseForm.appointmentDate} onChange={(event) => setCaseForm({ ...caseForm, appointmentDate: event.target.value })} />
+                          <label>تاریخ قرار کارشناسی</label>
+                          <JalaliDatePicker
+                            value={caseForm.appointmentDate}
+                            onChange={(nextValue) => setCaseForm({ ...caseForm, appointmentDate: nextValue })}
+                            minYear={1380}
+                            maxYear={1420}
+                            placeholder="انتخاب تاریخ قرار کارشناسی..."
+                            showTodayButton
+                            allowClear
+                          />
                         </div>
                         <div className="field">
-                          <label htmlFor="due-date">مهلت پاسخ</label>
-                          <input id="due-date" type="date" value={caseForm.dueDate} onChange={(event) => setCaseForm({ ...caseForm, dueDate: event.target.value })} />
+                          <label>مهلت پاسخ</label>
+                          <JalaliDatePicker
+                            value={caseForm.dueDate}
+                            onChange={(nextValue) => setCaseForm({ ...caseForm, dueDate: nextValue })}
+                            minYear={1380}
+                            maxYear={1420}
+                            placeholder="انتخاب مهلت پاسخ..."
+                            showTodayButton
+                            allowClear
+                          />
                         </div>
                         <div className="field field-wide">
                           <label htmlFor="case-subject">موضوع پرونده</label>
@@ -1856,7 +2301,7 @@ function App() {
 
           {active !== "dashboard" && active !== "cases" && active !== "users" && active !== "employers" && active !== "employerNew" && (
             <section className="content-card module-placeholder">
-              <div className="placeholder-icon" aria-hidden="true">{selectedModule.icon}</div>
+              <div className="placeholder-icon" aria-hidden="true"><NavModuleIcon id={selectedModule.id} /></div>
               <h2>بخش «{selectedModule.title}» در حال آماده‌سازی است</h2>
               <p>ساختار این بخش در نقشه راه کارداد تعریف شده است. پیش از فعال‌سازی، گردش کار، سطح دسترسی و اعتبارسنجی اطلاعات آن پیاده‌سازی و آزمون می‌شود.</p>
               <button className="secondary-button action-back" type="button" onClick={() => setActive("dashboard")}>بازگشت به داشبورد</button>
