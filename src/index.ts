@@ -95,6 +95,31 @@ export const bootstrapSaltSchema = z.object({
   ),
 }).strict().refine((value) => Boolean(value.email || value.mobile));
 
+export const adminPasswordSaltSchema = z.union([
+  z.object({
+    userId: z.string().uuid(),
+  }).strict(),
+  bootstrapSaltSchema,
+]);
+
+export const createAdminUserSchema = z.object({
+  displayName: z.string().trim().min(2).max(120),
+  email: z.preprocess(
+    (value) => typeof value === "string" && !value.trim() ? undefined : value,
+    z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
+  ),
+  mobile: z.preprocess(
+    (value) => typeof value === "string" && !value.trim() ? undefined : value,
+    z.string().trim().regex(/^\+?[0-9]{8,20}$/).optional(),
+  ),
+  roleCode: z.enum(["EXPERT", "REVIEWER"]),
+  salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+}).strict().refine(
+  (value) => Boolean(value.email || value.mobile) && isValidPasswordMaterial(value.salt, value.verifier),
+  { path: ["email"], message: "An email address or mobile number and valid password material are required." },
+);
+
 export const acceptInvitationSchema = z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/),
   salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
@@ -213,14 +238,21 @@ export const employerManualWageVersionSchema = z.object({
   }
 });
 
+function isJalaliLeapYear(year: number): boolean {
+  const epBase = year - (year >= 0 ? 474 : 473);
+  const epYear = 474 + (((epBase % 2820) + 2820) % 2820);
+  return (((epYear + 38) * 682) % 2816) < 682;
+}
+
 function jalaliDateToGregorianIso(value: string): string | null {
   const match = value.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  const maxDay = month <= 6 ? 31 : month <= 11 ? 30 : (isJalaliLeapYear(year) ? 30 : 29);
   if (year < 1200 || year > 1600 || month < 1 || month > 12 ||
-      day < 1 || day > (month <= 6 ? 31 : 30)) return null;
+      day < 1 || day > maxDay) return null;
 
   const jy = year + 1595;
   let days = -355668 + 365 * jy + Math.floor(jy / 33) * 8 +
@@ -270,6 +302,30 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+async function readBoundedJson(
+  rawRequest: Request,
+  maxBytes: number,
+): Promise<{ ok: true; body: unknown } | { ok: false; status: 400 | 413; error: string }> {
+  const contentLength = Number(rawRequest.headers.get("Content-Length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    return { ok: false, status: 413, error: "IMPORT_TOO_LARGE" };
+  }
+  let text: string;
+  try {
+    text = await rawRequest.text();
+  } catch {
+    return { ok: false, status: 400, error: "INVALID_REQUEST" };
+  }
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+    return { ok: false, status: 413, error: "IMPORT_TOO_LARGE" };
+  }
+  try {
+    return { ok: true, body: JSON.parse(text) };
+  } catch {
+    return { ok: false, status: 400, error: "INVALID_REQUEST" };
+  }
 }
 
 async function getRoleCodes(db: D1Database, userId: string): Promise<Set<string>> {
@@ -370,6 +426,10 @@ app.use("/api/*", async (c, next) => {
 
   await next();
 });
+
+function hasFullOperationalAccess(roles: Set<string>): boolean {
+  return roles.has("SYSTEM_ADMIN") || roles.has("EXPERT");
+}
 
 app.get("/", (c) =>
   c.json({
@@ -697,6 +757,204 @@ app.get("/api/admin/users", async (c) => {
   return c.json({ users: Array.from(byId.values()) });
 });
 
+app.post("/api/admin/users/password-salt", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = adminPasswordSaltSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  let canonicalIdentifier = "";
+  if ("userId" in parsed.data) {
+    const target = await c.env.DB.prepare(
+      "SELECT id, email, mobile FROM users WHERE id = ? LIMIT 1",
+    ).bind(parsed.data.userId).first<{ id: string; email: string | null; mobile: string | null }>();
+    if (!target) return c.json({ error: "USER_NOT_FOUND" }, 404);
+    canonicalIdentifier = getCanonicalPasswordIdentifier(target.email, target.mobile, "");
+  } else {
+    canonicalIdentifier = getCanonicalPasswordIdentifier(parsed.data.email, parsed.data.mobile, "");
+  }
+  if (!canonicalIdentifier) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  return c.json({
+    salt: await getDummyPasswordSalt(canonicalIdentifier, c.env.AUTH_PEPPER),
+    iterations: PASSWORD_ITERATIONS,
+    algorithm: "PBKDF2-SHA-256",
+  });
+});
+
+app.post("/api/admin/users", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = createAdminUserSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const email = parsed.data.email ?? null;
+  const mobile = parsed.data.mobile ?? null;
+  const canonicalIdentifier = getCanonicalPasswordIdentifier(email, mobile, "");
+  if (!canonicalIdentifier) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const expectedSalt = await getDummyPasswordSalt(canonicalIdentifier, c.env.AUTH_PEPPER);
+  if (parsed.data.salt !== expectedSalt) {
+    return c.json({ error: "VALIDATION_FAILED" }, 422);
+  }
+
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM users WHERE (? IS NOT NULL AND lower(email) = ?) OR (? IS NOT NULL AND mobile = ?) LIMIT 1",
+  ).bind(email, email, mobile, mobile).first<{ id: string }>();
+  if (existing) return c.json({ error: "USER_ALREADY_EXISTS" }, 409);
+
+  const role = await c.env.DB.prepare(
+    "SELECT id, code, title_fa FROM roles WHERE code = ? LIMIT 1",
+  ).bind(parsed.data.roleCode).first<{ id: string; code: string; title_fa: string }>();
+  if (!role) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const userId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const passwordHash = await hashPasswordVerifier(
+    userId,
+    parsed.data.salt,
+    parsed.data.verifier,
+    c.env.AUTH_PEPPER,
+  );
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO users (id, email, mobile, display_name, password_hash, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)",
+      ).bind(userId, email, mobile, parsed.data.displayName, passwordHash, now, now),
+      c.env.DB.prepare(
+        "INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, ?, ?)",
+      ).bind(userId, role.id, now),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'ADMIN_USER_CREATED', 'USER', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        userId,
+        JSON.stringify({ roleCode: role.code, email, mobile }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "USER_ALREADY_EXISTS" }, 409);
+  }
+
+  return c.json({
+    user: {
+      id: userId,
+      displayName: parsed.data.displayName,
+      email,
+      mobile,
+      status: "ACTIVE",
+      createdAt: now,
+      roles: [{ code: role.code, title: role.title_fa }],
+    },
+  }, 201);
+});
+
+app.put("/api/admin/users/:userId/password", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roleCodes = await getRoleCodes(c.env.DB, user.id);
+  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!isValidAuthPepper(c.env.AUTH_PEPPER)) {
+    return c.json({ error: "AUTH_CONFIGURATION_ERROR" }, 503);
+  }
+
+  const parsedUserId = z.string().uuid().safeParse(c.req.param("userId"));
+  if (!parsedUserId.success) return c.json({ error: "INVALID_REQUEST" }, 400);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "INVALID_REQUEST" }, 400);
+  }
+  const parsed = passwordMaterialSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const target = await c.env.DB.prepare(
+    "SELECT id, email, mobile, display_name, status FROM users WHERE id = ? LIMIT 1",
+  ).bind(parsedUserId.data).first<{
+    id: string;
+    email: string | null;
+    mobile: string | null;
+    display_name: string;
+    status: string;
+  }>();
+  if (!target) return c.json({ error: "USER_NOT_FOUND" }, 404);
+
+  const canonicalIdentifier = getCanonicalPasswordIdentifier(target.email, target.mobile, "");
+  if (!canonicalIdentifier) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  const expectedSalt = await getDummyPasswordSalt(canonicalIdentifier, c.env.AUTH_PEPPER);
+  if (parsed.data.salt !== expectedSalt) {
+    return c.json({ error: "VALIDATION_FAILED" }, 422);
+  }
+
+  const now = new Date().toISOString();
+  const passwordHash = await hashPasswordVerifier(
+    target.id,
+    parsed.data.salt,
+    parsed.data.verifier,
+    c.env.AUTH_PEPPER,
+  );
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+    ).bind(passwordHash, now, target.id),
+    c.env.DB.prepare(
+      "UPDATE auth_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+    ).bind(now, target.id),
+    c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'ADMIN_USER_PASSWORD_UPDATED', 'USER', ?, ?, ?, ?)",
+    ).bind(
+      crypto.randomUUID(),
+      user.id,
+      target.id,
+      JSON.stringify({ selfReset: target.id === user.id }),
+      c.get("requestId"),
+      now,
+    ),
+  ]);
+
+  if (target.id === user.id) {
+    const freshToken = await createSession(c.env.DB, user.id, c.req.raw);
+    c.header("Set-Cookie", sessionCookie(freshToken));
+  }
+
+  return c.json({
+    userId: target.id,
+    updatedAt: now,
+  });
+});
+
 app.get("/api/admin/invitations", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
@@ -937,7 +1195,7 @@ app.get("/api/admin/assignable-users", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roleCodes = await getRoleCodes(c.env.DB, user.id);
-  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roleCodes)) return c.json({ error: "FORBIDDEN" }, 403);
 
   const result = await c.env.DB.prepare(
     `SELECT u.id, u.display_name, u.email, u.mobile, u.status,
@@ -965,7 +1223,7 @@ app.get("/api/cases/:caseId/assignments", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roleCodes = await getRoleCodes(c.env.DB, user.id);
-  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roleCodes)) return c.json({ error: "FORBIDDEN" }, 403);
 
   const caseId = c.req.param("caseId");
   const exists = await c.env.DB.prepare("SELECT id FROM expert_cases WHERE id = ? LIMIT 1")
@@ -988,7 +1246,7 @@ app.post("/api/cases/:caseId/assignments", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roleCodes = await getRoleCodes(c.env.DB, user.id);
-  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roleCodes)) return c.json({ error: "FORBIDDEN" }, 403);
 
   const caseId = c.req.param("caseId");
   const caseRecord = await c.env.DB.prepare("SELECT status FROM expert_cases WHERE id = ? LIMIT 1")
@@ -1064,7 +1322,7 @@ app.delete("/api/cases/:caseId/assignments/:assignmentId", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roleCodes = await getRoleCodes(c.env.DB, user.id);
-  if (!roleCodes.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roleCodes)) return c.json({ error: "FORBIDDEN" }, 403);
 
   const caseId = c.req.param("caseId");
   const assignmentId = c.req.param("assignmentId");
@@ -1108,7 +1366,7 @@ app.get("/api/cases", async (c) => {
   const limit = Number.isInteger(limitValue) ? Math.min(Math.max(limitValue, 1), 100) : 25;
   const offset = Number.isInteger(offsetValue) ? Math.min(Math.max(offsetValue, 0), 10000) : 0;
 
-  const result = roles.has("SYSTEM_ADMIN")
+  const result = hasFullOperationalAccess(roles)
     ? await c.env.DB.prepare(
         "SELECT id, case_number, authority_name, authority_branch, case_subject, received_at, due_date, status, created_at FROM expert_cases ORDER BY received_at DESC LIMIT ? OFFSET ?",
       ).bind(limit, offset).all()
@@ -1195,7 +1453,7 @@ app.get("/api/cases/:caseId", async (c) => {
 
   const roles = await getRoleCodes(c.env.DB, user.id);
   const caseId = c.req.param("caseId");
-  const record = roles.has("SYSTEM_ADMIN")
+  const record = hasFullOperationalAccess(roles)
     ? await c.env.DB.prepare(
         "SELECT id, case_number, authority_name, authority_branch, employer_id, case_subject, appointment_date, received_at, due_date, status, created_at, updated_at FROM expert_cases WHERE id = ? LIMIT 1",
       ).bind(caseId).first()
@@ -1218,7 +1476,7 @@ app.get("/api/cases/:caseId/questions", async (c) => {
 
   const roles = await getRoleCodes(c.env.DB, user.id);
   const caseId = c.req.param("caseId");
-  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  const access = await getCaseAccess(c.env.DB, user.id, hasFullOperationalAccess(roles), caseId);
   if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
 
   const [questionResult, responseResult] = await Promise.all([
@@ -1252,7 +1510,7 @@ app.get("/api/cases/:caseId/parties", async (c) => {
 
   const roles = await getRoleCodes(c.env.DB, user.id);
   const caseId = c.req.param("caseId");
-  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  const access = await getCaseAccess(c.env.DB, user.id, hasFullOperationalAccess(roles), caseId);
   if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
 
   const result = await c.env.DB.prepare(
@@ -1268,7 +1526,7 @@ app.post("/api/cases/:caseId/parties", async (c) => {
 
   const roles = await getRoleCodes(c.env.DB, user.id);
   const caseId = c.req.param("caseId");
-  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  const access = await getCaseAccess(c.env.DB, user.id, hasFullOperationalAccess(roles), caseId);
   if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
   if (!access.canWrite) return c.json({ error: "FORBIDDEN" }, 403);
   if (access.status === "FINALIZED" || access.status === "CLOSED") {
@@ -1331,7 +1589,7 @@ app.post("/api/cases/:caseId/questions", async (c) => {
 
   const roles = await getRoleCodes(c.env.DB, user.id);
   const caseId = c.req.param("caseId");
-  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  const access = await getCaseAccess(c.env.DB, user.id, hasFullOperationalAccess(roles), caseId);
   if (!access) return c.json({ error: "CASE_NOT_FOUND" }, 404);
   if (!access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
   if (!access.canWrite) return c.json({ error: "FORBIDDEN" }, 403);
@@ -1384,7 +1642,7 @@ app.put("/api/cases/:caseId/questions/:questionId/response", async (c) => {
   const roles = await getRoleCodes(c.env.DB, user.id);
   const caseId = c.req.param("caseId");
   const questionId = c.req.param("questionId");
-  const access = await getCaseAccess(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), caseId);
+  const access = await getCaseAccess(c.env.DB, user.id, hasFullOperationalAccess(roles), caseId);
   if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
   if (!access.canWrite) return c.json({ error: "FORBIDDEN" }, 403);
   if (access.status === "FINALIZED" || access.status === "CLOSED") {
@@ -1456,10 +1714,15 @@ app.get("/api/employers", async (c) => {
     c.env.DB.prepare(
       `SELECT c.employer_id, hv.id, hv.version_label, hv.effective_from, hv.status,
               wt.multiplier_decimal, wt.content_sha256,
-              (SELECT COUNT(*) FROM employer_wage_table_rows wr WHERE wr.wage_table_id = wt.id) AS row_count
+              COALESCE(rc.row_count, 0) AS row_count
        FROM employer_job_catalogs c
        INNER JOIN handbook_versions hv ON hv.catalog_id = c.id
        LEFT JOIN employer_wage_tables wt ON wt.handbook_version_id = hv.id
+       LEFT JOIN (
+         SELECT wage_table_id, COUNT(*) AS row_count
+         FROM employer_wage_table_rows
+         GROUP BY wage_table_id
+       ) rc ON rc.wage_table_id = wt.id
        ORDER BY hv.effective_from DESC, hv.version_label DESC`,
     ).all<{
       employer_id: string; id: string; version_label: string; effective_from: string;
@@ -1496,13 +1759,11 @@ app.post("/api/employers/:employerId/versions", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roles = await getRoleCodes(c.env.DB, user.id);
-  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
 
-  const contentLength = Number(c.req.header("Content-Length") ?? "0");
-  if (contentLength > 2 * 1024 * 1024) return c.json({ error: "IMPORT_TOO_LARGE" }, 413);
-  let body: unknown;
-  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
-  const parsed = employerManualWageVersionSchema.safeParse(body);
+  const bounded = await readBoundedJson(c.req.raw, 2 * 1024 * 1024);
+  if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+  const parsed = employerManualWageVersionSchema.safeParse(bounded.body);
   if (!parsed.success) return c.json({ error: "INVALID_WAGE_VERSION" }, 422);
   const input = parsed.data;
   const effectiveFrom = jalaliDateToGregorianIso(input.effectiveFromJalali);
@@ -1646,13 +1907,11 @@ app.put("/api/employers/:employerId/versions/:versionId", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roles = await getRoleCodes(c.env.DB, user.id);
-  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
 
-  const contentLength = Number(c.req.header("Content-Length") ?? "0");
-  if (contentLength > 2 * 1024 * 1024) return c.json({ error: "IMPORT_TOO_LARGE" }, 413);
-  let body: unknown;
-  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
-  const parsed = employerManualWageVersionSchema.safeParse(body);
+  const bounded = await readBoundedJson(c.req.raw, 2 * 1024 * 1024);
+  if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+  const parsed = employerManualWageVersionSchema.safeParse(bounded.body);
   if (!parsed.success) return c.json({ error: "INVALID_WAGE_VERSION" }, 422);
   const input = parsed.data;
   const effectiveFrom = jalaliDateToGregorianIso(input.effectiveFromJalali);
@@ -1876,7 +2135,7 @@ app.post("/api/employers", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roles = await getRoleCodes(c.env.DB, user.id);
-  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
 
   let body: unknown;
   try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
@@ -1928,7 +2187,7 @@ app.patch("/api/employers/:employerId", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roles = await getRoleCodes(c.env.DB, user.id);
-  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
 
   let body: unknown;
   try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
@@ -1980,7 +2239,7 @@ app.delete("/api/employers/:employerId", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roles = await getRoleCodes(c.env.DB, user.id);
-  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
 
   const employerId = c.req.param("employerId");
   const employer = await c.env.DB.prepare(
@@ -2078,13 +2337,11 @@ app.post("/api/employers/import", async (c) => {
   const user = await getSessionUser(c.env.DB, c.req.raw);
   if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
   const roles = await getRoleCodes(c.env.DB, user.id);
-  if (!roles.has("SYSTEM_ADMIN")) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
 
-  const contentLength = Number(c.req.header("Content-Length") ?? "0");
-  if (contentLength > 2 * 1024 * 1024) return c.json({ error: "IMPORT_TOO_LARGE" }, 413);
-  let body: unknown;
-  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
-  const parsed = employerImportSchema.safeParse(body);
+  const bounded = await readBoundedJson(c.req.raw, 2 * 1024 * 1024);
+  if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+  const parsed = employerImportSchema.safeParse(bounded.body);
   if (!parsed.success) return c.json({ error: "INVALID_IMPORT" }, 422);
   const input = parsed.data;
 

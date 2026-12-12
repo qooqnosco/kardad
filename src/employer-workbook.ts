@@ -147,14 +147,21 @@ function findColumn(header: unknown[], predicate: (text: string) => boolean): nu
   return header.findIndex((cell) => predicate(cellText(cell)));
 }
 
+function isJalaliLeapYear(year: number): boolean {
+  const epBase = year - (year >= 0 ? 474 : 473);
+  const epYear = 474 + (((epBase % 2820) + 2820) % 2820);
+  return (((epYear + 38) * 682) % 2816) < 682;
+}
+
 function parseJalaliDate(value: string): { year: number; month: number; day: number } | null {
   const match = normalizeDigits(value).match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  const maxDay = month <= 6 ? 31 : month <= 11 ? 30 : (isJalaliLeapYear(year) ? 30 : 29);
   if (year < 1200 || year > 1600 || month < 1 || month > 12 ||
-      day < 1 || day > (month <= 6 ? 31 : 30)) return null;
+      day < 1 || day > maxDay) return null;
   return { year, month, day };
 }
 

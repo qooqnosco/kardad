@@ -1861,8 +1861,7 @@ h1 {
 #root .action-view::before,#root .action-import::before,#root .action-save::before,
 #root .action-edit::before,#root .action-delete::before,#root .action-cancel::before,
 #root .action-back::before,#root .action-copy::before,#root .action-refresh::before,
-#root .action-assign::before,#root .action-answer::before,#root .action-login::before,
-#root .action-logout::before {
+#root .action-assign::before,#root .action-answer::before {
   display: inline-grid;
   place-items: center;
   font-size: 1.08em;
@@ -1888,8 +1887,6 @@ h1 {
 #root .action-refresh::before { content: "↻"; }
 #root .action-assign::before { content: "♙"; }
 #root .action-answer::before { content: "↩"; }
-#root .action-login::before { content: "⇥"; }
-#root .action-logout::before { content: "⇤"; }
 #root .action-close { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 #root .action-close::before { content: "×"; display: inline-grid; place-items: center; font-size: 1.15em; line-height: 1; font-weight: 800; }
 
@@ -1976,7 +1973,7 @@ h1 {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 8px 18px -10px rgba(225, 29, 72, 0.45);
 }
 
-#root .secondary-button.action-cancel, #root .secondary-button.action-back, #root .text-button.action-back, #root .logout-button.action-logout {
+#root .secondary-button.action-cancel, #root .secondary-button.action-back, #root .text-button.action-back {
   background: rgba(255, 255, 255, 0.92);
   color: var(--ink-secondary);
   border: 1px solid var(--border-subtle);
@@ -1987,11 +1984,17 @@ h1 {
   border-color: var(--section-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 8px 18px -10px var(--section-glow);
 }
+#root .logout-button.action-logout {
+  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  color: #ffffff;
+  border: 1px solid #be123c;
+  box-shadow: 0 6px 14px -5px rgba(225, 29, 72, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
 #root .logout-button.action-logout:hover:not(:disabled) {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.13) 0%, rgba(190, 18, 60, 0.05) 100%);
-  color: #be123c;
-  border-color: rgba(225, 29, 72, 0.34);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 8px 18px -10px rgba(225, 29, 72, 0.42);
+  background: linear-gradient(135deg, #be123c 0%, #9f1239 100%);
+  color: #ffffff;
+  border-color: #9f1239;
+  box-shadow: 0 8px 18px -6px rgba(190, 18, 60, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 #root .secondary-button.action-copy, #root .text-button.action-refresh, #root .secondary-button.action-answer {

@@ -42,12 +42,23 @@ function downloadBlob(blob: Blob, filename: string): void {
 /** Right-to-left XLSX export with formula-injection protection and A4 page settings. */
 export async function exportTableToExcel(payload: ExcelTableExportPayload): Promise<void> {
   if (payload.headers.length === 0) throw new Error("حداقل یک ستون برای خروجی انتخاب کنید.");
-  const ExcelJS = await import("exceljs");
+  const excelModule = await import("exceljs");
+  const resolvedExcel = excelModule as unknown as {
+    Workbook?: typeof excelModule.Workbook;
+    default?: { Workbook?: typeof excelModule.Workbook };
+  };
+  const WorkbookCtor =
+    resolvedExcel.Workbook ??
+    resolvedExcel.default?.Workbook ??
+    (globalThis as unknown as { ExcelJS?: { Workbook?: typeof excelModule.Workbook } }).ExcelJS?.Workbook;
+  if (!WorkbookCtor) {
+    throw new Error("کتابخانه ساخت فایل اکسل بارگذاری نشد.");
+  }
   const companyName = String(payload.companyName || "سامانه کارداد").trim();
   const title = String(payload.title || "گزارش").trim();
   const orientation = payload.orientation || "portrait";
   const paperSize = payload.paperSize || "A4";
-  const workbook = new ExcelJS.Workbook();
+  const workbook = new WorkbookCtor();
   const largeCenteredTable = payload.largeCenteredTable === true;
 
   workbook.creator = companyName;
@@ -320,6 +331,71 @@ function buildPdfFromJpegPages(pages: JpegPage[], orientation: PageOrientation, 
   return new Blob([output.buffer as ArrayBuffer], { type: "application/pdf" });
 }
 
+const PDF_RENDER_STYLES = `
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn%5Bwght%5D.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; background: #ffffff; color: #0f172a; direction: rtl;
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+}
+.report-print-page {
+  display: flex; flex-direction: column; flex: 0 0 auto; gap: 14px; overflow: hidden; box-sizing: border-box;
+  margin: 0; padding: 48px; background: #ffffff; color: #0f172a; direction: rtl;
+  font-family: "Vazirmatn", Tahoma, sans-serif; font-size: 12px;
+  box-shadow: none; border-radius: 0;
+}
+.report-page-header { flex: 0 0 auto; padding-bottom: 13px; border-bottom: 2px solid #24384c; }
+.report-page-header > strong {
+  display: block; margin-bottom: 6px; color: #173a56; font-size: 26px; font-weight: 900;
+  line-height: 1.7; text-align: center;
+}
+.report-page-header h1 { margin: 0 0 9px; color: #152b40; font-size: 17px; font-weight: 900; text-align: center; }
+.report-page-subtitle { margin: -3px 0 9px; color: #405b72; font-size: 12px; font-weight: 800; }
+.report-page-subtitle-centered { text-align: center; }
+.report-page-metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 10px;
+  direction: rtl; text-align: center;
+}
+.report-page-metric {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0;
+  padding: 9px 11px; border: 1px solid #d8e3eb; border-radius: 8px;
+  background: linear-gradient(180deg, #f7fafc, #eef4f8);
+  direction: rtl; text-align: center;
+}
+.report-page-metric span,
+.report-page-metric strong {
+  display: block; width: 100%; text-align: center; unicode-bidi: plaintext;
+}
+.report-page-metric span { color: #62798d; font-size: 10px; font-weight: 800; }
+.report-page-metric strong { color: #1b3d59; font-size: 14px; font-weight: 900; overflow-wrap: anywhere; }
+.report-page-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; color: #627387; font-size: 10px; }
+.report-page-table { width: 100%; border-collapse: collapse; table-layout: auto; color: #172638; font-size: 10px; }
+.report-page-table th, .report-page-table td {
+  padding: 9px 8px; border: 1px solid #cbd5df; text-align: right; vertical-align: middle;
+  line-height: 1.7; overflow-wrap: anywhere; word-break: normal;
+}
+.report-page-table th { background: #edf2f6; color: #1c354d; font-weight: 900; text-align: center; }
+.report-page-table tbody tr:nth-child(even) { background: #f8fafc; }
+.report-page-table-large-centered { font-size: 14px; }
+.report-page-table-large-centered th {
+  padding: 8px 5px; font-size: 13px; font-weight: 900; text-align: center;
+}
+.report-page-table-large-centered td {
+  padding: 7px 5px; font-size: 14px; font-weight: 900; text-align: center; line-height: 1.55;
+}
+.report-page-footer {
+  display: flex; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 9px;
+  border-top: 1px solid #dce4eb; color: #718295; font-size: 9px;
+}
+.report-no-columns { color: #8493a2; text-align: center; }
+`;
+
 /** Renders each complete report page separately using the local Vazirmatn web font. */
 export async function downloadPagesAsPdf(
   elements: readonly HTMLElement[],
@@ -330,20 +406,37 @@ export async function downloadPagesAsPdf(
   if (elements.length === 0) throw new Error("صفحه‌ای برای ساخت PDF پیدا نشد.");
   await document.fonts.ready;
   const html2canvasModule = await import("html2canvas");
-  const renderCanvas = html2canvasModule.default;
+  const renderCanvas =
+    (html2canvasModule as unknown as { default?: typeof html2canvasModule.default }).default ??
+    (html2canvasModule as unknown as typeof html2canvasModule.default);
   const pages: JpegPage[] = [];
 
   for (const element of elements) {
+    const targetWidth = Math.max(element.offsetWidth, element.scrollWidth, 794);
+    const targetHeight = Math.max(element.offsetHeight, element.scrollHeight, 1123);
     const canvas = await renderCanvas(element, {
       backgroundColor: "#ffffff",
       scale: 2,
       useCORS: false,
       allowTaint: false,
       logging: false,
-      width: element.scrollWidth,
-      height: element.scrollHeight,
-      windowWidth: element.scrollWidth,
-      windowHeight: element.scrollHeight,
+      scrollX: 0,
+      scrollY: 0,
+      width: targetWidth,
+      height: targetHeight,
+      windowWidth: targetWidth,
+      windowHeight: targetHeight,
+      onclone: (clonedDoc, clonedElement) => {
+        // Strip Tailwind v4 stylesheets (oklch/oklab/color-mix) that html2canvas 1.4 cannot parse.
+        clonedDoc.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => node.remove());
+        const style = clonedDoc.createElement("style");
+        style.textContent = PDF_RENDER_STYLES;
+        clonedDoc.head.appendChild(style);
+        clonedDoc.body.replaceChildren(clonedElement);
+        clonedElement.style.margin = "0";
+        clonedElement.style.boxShadow = "none";
+        clonedElement.style.borderRadius = "0";
+      },
     });
     pages.push({
       dataUrl: canvas.toDataURL("image/jpeg", 0.94),

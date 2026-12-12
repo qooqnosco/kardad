@@ -141,20 +141,33 @@ const emptyEmployerForm: EmployerForm = {
   address: "",
 };
 
+const isoJalaliFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "UTC",
+});
+const effectiveDateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const faWholeNumberFormatter = new Intl.NumberFormat("fa-IR");
+const faTwoDigitFormatter = new Intl.NumberFormat("fa-IR", {
+  minimumIntegerDigits: 2,
+  useGrouping: false,
+});
+
 function makeWageRowDraft(sourceRowNumber=1):WageRowDraft{return {localId:crypto.randomUUID(),sourceRowNumber,jobGroup:"",baseSeniorityRate:"",jobWageRial:"",seniorityPoints:"",rowMultiplier:"",rowBaseSalaryRial:""};}
 function makeWageVersionDraft():WageVersionDraft{const {year}=getCurrentJalaliParts();return {versionLabel:String(year),effectiveFromJalali:`${year}/01/01`,multiplier:"",baseSalaryRial:"",rows:[makeWageRowDraft()]};}
 function hundredthsInput(value:number|null):string{if(value===null||value===undefined)return "";const whole=Math.floor(value/100),fraction=value%100;return fraction?`${whole}.${String(fraction).padStart(2,"0").replace(/0+$/,"")}`:String(whole);}
-function isoJalaliInput(value:string):string{const date=new Date(`${value}T00:00:00Z`);if(Number.isNaN(date.getTime()))return "";const parts=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"UTC"}).formatToParts(date);const get=(type:string)=>normalizeDigits(parts.find(x=>x.type===type)?.value??"");return `${get("year")}/${get("month").padStart(2,"0")}/${get("day").padStart(2,"0")}`;}
+function isoJalaliInput(value:string):string{const date=new Date(`${value}T00:00:00Z`);if(Number.isNaN(date.getTime()))return "";const parts=isoJalaliFormatter.formatToParts(date);const get=(type:string)=>normalizeDigits(parts.find(x=>x.type===type)?.value??"");return `${get("year")}/${get("month").padStart(2,"0")}/${get("day").padStart(2,"0")}`;}
 function wageNumber(value:string):string{return normalizeDigits(value.trim()).replace(/[٬,]/g,"").replace(/٫/g,".");}
 function formatEffectiveDate(value: string): string {
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(date);
+  return effectiveDateFormatter.format(date);
 }
 
 
@@ -164,12 +177,9 @@ function formatRialHundredths(value: number | null): string {
   const absolute = Math.abs(value);
   const whole = Math.floor(absolute / 100);
   const fraction = absolute % 100;
-  const wholeText = new Intl.NumberFormat("fa-IR").format(whole);
+  const wholeText = faWholeNumberFormatter.format(whole);
   if (fraction === 0) return `${negative}${wholeText}`;
-  const fractionText = new Intl.NumberFormat("fa-IR", {
-    minimumIntegerDigits: 2,
-    useGrouping: false,
-  }).format(fraction);
+  const fractionText = faTwoDigitFormatter.format(fraction);
   return `${negative}${wholeText}٫${fractionText}`;
 }
 
@@ -191,7 +201,13 @@ async function readError(response: Response): Promise<string> {
     FORBIDDEN: "فقط مدیر سامانه اجازه ثبت یا ورود اطلاعات کارفرما را دارد.",
     EMPLOYER_NOT_FOUND: "کارفرمای انتخاب‌شده پیدا نشد.",
     EMPLOYER_VERSION_NOT_FOUND: "نسخه اطلاعات مزد برای این کارفرما پیدا نشد.",
+    EMPLOYER_WAGE_VERSION_NOT_FOUND: "جدول مزد انتخاب‌شده پیدا نشد.",
+    EMPLOYER_WAGE_VERSION_EXISTS: "برای این سال قبلاً جدول مزد ثبت شده است.",
+    EMPLOYER_WAGE_VERSION_CREATE_FAILED: "ثبت جدول مزد انجام نشد؛ اطلاعات را بررسی کنید.",
+    EMPLOYER_WAGE_VERSION_UPDATE_FAILED: "ذخیره ویرایش جدول مزد انجام نشد؛ دوباره تلاش کنید.",
+    INVALID_WAGE_VERSION: "سال، تاریخ اجرا یا ارقام جدول مزد معتبر نیستند.",
     EMPLOYER_ALREADY_EXISTS: "کارفرمایی با این نام قبلاً ثبت شده است.",
+    EMPLOYER_CREATE_FAILED: "ثبت کارفرمای جدید انجام نشد؛ دوباره تلاش کنید.",
     EMPLOYER_UPDATE_FAILED: "ذخیره تغییرات کارفرما انجام نشد؛ دوباره تلاش کنید.",
     EMPLOYER_IN_USE: "این کارفرما در پرونده‌ها، سوابق اشتغال، اسناد یا محاسبات استفاده شده است؛ ابتدا ارجاعات آن را تعیین تکلیف کنید.",
     EMPLOYER_DELETE_FAILED: "حذف کارفرما انجام نشد؛ اطلاعات وابسته یا محدودیت پایگاه داده مانع حذف شد.",
@@ -229,14 +245,14 @@ function versionAlreadyExists(
 }
 
 type EmployersPanelProps = {
-  isAdmin: boolean;
+  canManage: boolean;
   view: "list" | "detail" | "create";
   selectedEmployerId: string | null;
   onOpenEmployer: (employerId: string) => void;
   onBack: () => void;
 };
 
-export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmployer, onBack }: EmployersPanelProps) {
+export function EmployersPanel({ canManage, view, selectedEmployerId, onOpenEmployer, onBack }: EmployersPanelProps) {
   const [employers, setEmployers] = useState<EmployerRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -248,6 +264,8 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   const [employerListError, setEmployerListError] = useState("");
   const [employerListFeedback, setEmployerListFeedback] = useState("");
   const [deletingEmployerId, setDeletingEmployerId] = useState<string | null>(null);
+  const [pendingDeleteEmployer, setPendingDeleteEmployer] = useState<EmployerRecord | null>(null);
+  const latestVersionReqRef = useRef<string | null>(null);
   const workbookInputRef = useRef<HTMLInputElement>(null);
   const [employerSearch, setEmployerSearch] = useState("");
   const [employerSearchField, setEmployerSearchField] = useState("ALL");
@@ -285,36 +303,36 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   const [importFeedback, setImportFeedback] = useState("");
   const [importError, setImportError] = useState("");
 
-  async function refreshEmployers() {
+  async function refreshEmployers(signal?: AbortSignal) {
     setIsLoading(true);
     setLoadError("");
     try {
-      const response = await fetch("/api/employers", { credentials: "same-origin" });
+      const response = await fetch("/api/employers", { credentials: "same-origin", signal });
       if (!response.ok) throw new Error(await readError(response));
       const body = await response.json() as { employers: EmployerRecord[] };
-      setEmployers(body.employers);
+      if (!signal?.aborted) setEmployers(body.employers);
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       setLoadError(safeUserError(error, "دریافت فهرست کارفرمایان ناموفق بود."));
       setEmployers([]);
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }
 
-  async function handleDeleteEmployer(employer: EmployerRecord) {
-    const detail = employer.versions.length
-      ? `\n\nهمچنین ${employer.versions.length} نسخه مزد و ردیف‌های وابسته به آن حذف خواهند شد.`
-      : "";
-    const confirmed = window.confirm(
-      `آیا از حذف کارفرمای «${employer.legal_name}» مطمئن هستید؟ این عملیات قابل بازگشت نیست.${detail}`,
-    );
-    if (!confirmed) return;
+  function handleDeleteEmployer(employer: EmployerRecord) {
+    setPendingDeleteEmployer(employer);
+  }
 
+  async function confirmDeleteEmployer() {
+    const employer = pendingDeleteEmployer;
+    if (!employer) return;
+    setPendingDeleteEmployer(null);
     setDeletingEmployerId(employer.id);
     setEmployerListError("");
     setEmployerListFeedback("");
     try {
-      const response = await fetch(`/api/employers/${employer.id}`, {
+      const response = await fetch(`/api/employers/${encodeURIComponent(employer.id)}`, {
         method: "DELETE",
         credentials: "same-origin",
       });
@@ -329,8 +347,19 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   }
 
   useEffect(() => {
-    void refreshEmployers();
+    const controller = new AbortController();
+    void refreshEmployers(controller.signal);
+    return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!pendingDeleteEmployer) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPendingDeleteEmployer(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [pendingDeleteEmployer]);
 
   const employerFilterOptions = useMemo(() => {
     const unique = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))]
@@ -344,26 +373,38 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   }, [employers]);
 
   const filteredEmployers = useMemo(() => {
-    const query = normalizeDigits(employerSearch.trim()).toLocaleLowerCase("fa-IR");
+    const normalizeSearch = (value: string | null | undefined) =>
+      normalizeDigits(value ?? "")
+        .replace(/ي/g, "ی")
+        .replace(/ك/g, "ک")
+        .toLocaleLowerCase("fa-IR");
+    const query = normalizeSearch(employerSearch.trim());
     const matchesText = (value: string | null | undefined) =>
-      normalizeDigits(value ?? "").toLocaleLowerCase("fa-IR").includes(query);
+      normalizeSearch(value).includes(query);
     return employers.filter((employer) => {
-      const fields: Record<string, string[]> = {
-        legal_name: [employer.legal_name],
-        national_id: [employer.national_id ?? ""],
-        registration_number: [employer.registration_number ?? ""],
-        employer_type: [employer.employer_type ?? ""],
-        province: [employer.province ?? ""],
-        city: [employer.city ?? ""],
-        address: [employer.address ?? ""],
-      };
-      const values = employerSearchField === "ALL" ? Object.values(fields).flat() : (fields[employerSearchField] ?? []);
-      return (!query || values.some(matchesText))
-        && (employerTypeFilter === "ALL" || employer.employer_type === employerTypeFilter)
-        && (provinceFilter === "ALL" || employer.province === provinceFilter)
-        && (cityFilter === "ALL" || employer.city === cityFilter)
-        && (statusFilter === "ALL" || employer.status === statusFilter)
-        && (wageYearFilter === "ALL" || employer.versions.some((version) => version.version_label === wageYearFilter));
+      if (employerTypeFilter !== "ALL" && employer.employer_type !== employerTypeFilter) return false;
+      if (provinceFilter !== "ALL" && employer.province !== provinceFilter) return false;
+      if (cityFilter !== "ALL" && employer.city !== cityFilter) return false;
+      if (statusFilter !== "ALL" && employer.status !== statusFilter) return false;
+      if (wageYearFilter !== "ALL" && !employer.versions.some((version) => version.version_label === wageYearFilter)) return false;
+      if (!query) return true;
+      switch (employerSearchField) {
+        case "legal_name": return matchesText(employer.legal_name);
+        case "national_id": return matchesText(employer.national_id);
+        case "registration_number": return matchesText(employer.registration_number);
+        case "employer_type": return matchesText(employer.employer_type);
+        case "province": return matchesText(employer.province);
+        case "city": return matchesText(employer.city);
+        case "address": return matchesText(employer.address);
+        default:
+          return matchesText(employer.legal_name)
+            || matchesText(employer.national_id)
+            || matchesText(employer.registration_number)
+            || matchesText(employer.employer_type)
+            || matchesText(employer.province)
+            || matchesText(employer.city)
+            || matchesText(employer.address);
+      }
     });
   }, [employers, employerSearch, employerSearchField, employerTypeFilter, provinceFilter, cityFilter, statusFilter, wageYearFilter]);
 
@@ -514,6 +555,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
 
   async function loadVersionDetails(employerId: string, versionId: string, toggle = false, force = false) {
     if (toggle && expandedVersionId === versionId) {
+      latestVersionReqRef.current = null;
       setExpandedVersionId(null);
       setVersionDetailError("");
       return;
@@ -522,16 +564,20 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     setVersionDetailError("");
     if (versionDetails[versionId] && !force) return;
 
+    latestVersionReqRef.current = versionId;
     setLoadingVersionId(versionId);
     try {
-      const response = await fetch(`/api/employers/${employerId}/versions/${versionId}`, {
-        credentials: "same-origin",
-      });
+      const response = await fetch(
+        `/api/employers/${encodeURIComponent(employerId)}/versions/${encodeURIComponent(versionId)}`,
+        { credentials: "same-origin" },
+      );
       if (!response.ok) throw new Error(await readError(response));
       const body = await response.json() as EmployerVersionDetail;
       setVersionDetails((current) => ({ ...current, [versionId]: body }));
     } catch (error) {
-      setVersionDetailError(safeUserError(error, "دریافت جدول مزد این نسخه ناموفق بود."));
+      if (latestVersionReqRef.current === versionId) {
+        setVersionDetailError(safeUserError(error, "دریافت جدول مزد این نسخه ناموفق بود."));
+      }
     } finally {
       setLoadingVersionId((current) => current === versionId ? null : current);
     }
@@ -553,9 +599,9 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   async function submitWageVersion(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!pageEmployer)return;setSavingWage(true);setWageError("");setWageFeedback("");
     try{
       const year=normalizeDigits(wageDraft.versionLabel.trim()),jalali=normalizeDigits(wageDraft.effectiveFromJalali.trim()).replace(/[-.]/g,"/"),effective=jalaliDateToIso(jalali);
-      if(!/^\\d{4}$/.test(year)||!effective||jalali.slice(0,4)!==year)throw new Error("سال و تاریخ شروع اعتبار را درست وارد کنید؛ مانند ۱۴۰۴/۰۱/۰۱.");
+      if(!/^\d{4}$/.test(year)||!effective||jalali.slice(0,4)!==year)throw new Error("سال و تاریخ شروع اعتبار را درست وارد کنید؛ مانند ۱۴۰۴/۰۱/۰۱.");
       if(!wageDraft.rows.length)throw new Error("جدول باید دست‌کم یک ردیف داشته باشد.");
-      const pattern=/^(?:0|[1-9][0-9]{0,12})(?:\\.[0-9]{1,2})?$/;
+      const pattern=/^(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,2})?$/;
       const rows=wageDraft.rows.map((row,index)=>{const group=Number(normalizeDigits(row.jobGroup.trim())),wage=wageNumber(row.jobWageRial),seniority=wageNumber(row.baseSeniorityRate),pointsText=normalizeDigits(row.seniorityPoints.trim()),points=pointsText===""?null:Number(pointsText),multiplier=wageNumber(row.rowMultiplier),base=wageNumber(row.rowBaseSalaryRial);
         if(!Number.isInteger(group)||group<=0)throw new Error(`شماره گروه در ردیف ${index+1} معتبر نیست.`);
         if(!pattern.test(wage)||Number(wage)<=0)throw new Error(`مزد شغل ردیف ${index+1} باید بیشتر از صفر باشد.`);
@@ -565,7 +611,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
       if(new Set(rows.map(row=>row.jobGroup)).size!==rows.length)throw new Error("شماره گروه‌های شغلی نباید تکراری باشند.");
       const multiplier=wageNumber(wageDraft.multiplier),baseSalaryRial=wageNumber(wageDraft.baseSalaryRial);
       if(multiplier&&!pattern.test(multiplier)||baseSalaryRial&&!pattern.test(baseSalaryRial))throw new Error("ضریب یا مزد مبنای جدول معتبر نیست.");
-      const editing=Boolean(editingWageId),url=editing?`/api/employers/${pageEmployer.id}/versions/${editingWageId}`:`/api/employers/${pageEmployer.id}/versions`;
+      const editing=Boolean(editingWageId),url=editing?`/api/employers/${encodeURIComponent(pageEmployer.id)}/versions/${encodeURIComponent(editingWageId!)}`:`/api/employers/${encodeURIComponent(pageEmployer.id)}/versions`;
       const response=await fetch(url,{method:editing?"PUT":"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({versionLabel:year,effectiveFromJalali:jalali,multiplier:multiplier||null,baseSalaryRial:baseSalaryRial||null,rows})});
       if(!response.ok)throw new Error(await readError(response));
       const body=await response.json() as {versionId:string;versionLabel:string};
@@ -685,7 +731,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
   }
 
   function openWorkbookPicker() {
-    if (!isAdmin || isParsing || isImporting) return;
+    if (!canManage || isParsing || isImporting) return;
     setParseError("");
     setImportError("");
     workbookInputRef.current?.click();
@@ -715,7 +761,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
     <div className="employers-layout">
       {view === "list" && (
         <section className="content-card employer-list-page">
-          {isAdmin && (
+          {canManage && (
             <input ref={workbookInputRef} className="employer-file-input" id="employer-workbook-file" type="file"
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(event) => void handleFileChange(event)} disabled={isParsing || isImporting}
@@ -732,7 +778,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                 rows={filteredEmployers} columns={employerExportColumns}
                 buttonLabel="خروجی فهرست کارفرمایان" iconOnly iconType="download"
               />}
-              {isAdmin && (
+              {canManage && (
                 <button
                   className="employer-import-icon-button"
                   type="button"
@@ -854,7 +900,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                       ))}
                     </div>
                   </button>
-                  {isAdmin && (
+                  {canManage && (
                     <button
                       className="employer-icon-action employer-icon-delete"
                       type="button"
@@ -872,14 +918,14 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             </div>
             )
           )}
-          {!isAdmin && (
-            <p className="permission-note">مشاهده اطلاعات کارفرمایان برای شما فعال است؛ ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
+          {!canManage && (
+            <p className="permission-note">مشاهده اطلاعات کارفرمایان برای شما فعال است؛ ثبت کارفرما و ورود فایل اکسل در اختیار مدیر سامانه و کارشناسان است.</p>
           )}
         </section>
       )}
 
 
-          {showImporter && isAdmin && (
+          {showImporter && canManage && (
                     <section className="content-card employer-import-card">
           <div className="card-heading">
             <div>
@@ -1011,7 +1057,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                       <div>
                         <strong>مشخصات کارفرما</strong>
                       </div>
-                      {isAdmin && editingEmployerId !== pageEmployer.id && (
+                      {canManage && editingEmployerId !== pageEmployer.id && (
                         <button
                           className="employer-icon-action employer-icon-edit"
                           type="button"
@@ -1086,11 +1132,11 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                           <div className="employer-detail-wide"><span>نشانی</span><strong>{pageEmployer.address || "ثبت نشده"}</strong></div>
                         </div>
                         <div className="employer-detail-versions">
-                          <div className="employer-years-heading"><strong>سال‌های جدول مزد</strong>{isAdmin&&<button className="primary-button employer-add-year-button action-add-year" type="button" onClick={beginNewWage}>افزودن سال</button>}</div>
+                          <div className="employer-years-heading"><strong>سال‌های جدول مزد</strong>{canManage&&<button className="primary-button employer-add-year-button action-add-year" type="button" onClick={beginNewWage}>افزودن سال</button>}</div>
                           {pageEmployer.versions.length>0?<div className="employer-year-tabs" role="tablist" aria-label="سال‌های جدول مزد">{pageEmployer.versions.map(version=><button key={version.id} type="button" role="tab" aria-selected={expandedVersionId===version.id} className={`employer-year-tab ${expandedVersionId===version.id?"employer-year-tab-active":""}`} onClick={()=>{setCreatingWage(false);setEditingWageId(null);setExpandedVersionId(version.id);setVersionDetailError("");void loadVersionDetails(pageEmployer.id,version.id);}}><strong>{version.version_label}</strong><small>{new Intl.NumberFormat("fa-IR").format(version.row_count)} گروه</small></button>)}</div>:<p className="employer-catalog-empty">برای این کارفرما جدولی ثبت نشده است. نخستین سال را دستی وارد کنید.</p>}
                         </div>
                         {wageFeedback&&<div className="form-success" role="status">{wageFeedback}</div>}{wageError&&<div className="form-error inline-error" role="alert">{wageError}</div>}
-                        {(creatingWage||editingWageId===expandedVersionId)&&isAdmin&&<form className="employer-wage-editor-form" onSubmit={event=>void submitWageVersion(event)}>
+                        {(creatingWage||editingWageId===expandedVersionId)&&canManage&&<form className="employer-wage-editor-form" onSubmit={event=>void submitWageVersion(event)}>
                           <div className="employer-wage-editor-heading"><strong>{creatingWage?"ثبت دستی جدول مزد سال جدید":`ویرایش جدول مزد سال ${wageDraft.versionLabel}`}</strong><small>مبالغ را به ریال در روز وارد کنید. پس از ویرایش، نسخه نیازمند بازبینی مجدد خواهد بود.</small></div>
                           <div className="employer-wage-editor-meta">
                             <label>سال شمسی<input value={wageDraft.versionLabel} onChange={e=>setWageDraft({...wageDraft,versionLabel:e.target.value})} maxLength={4} readOnly={Boolean(editingWageId)} required /></label>
@@ -1166,7 +1212,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
                               ]}
                               buttonLabel="چاپ و خروجی جدول مزد" iconOnly iconType="printer"
                             />}
-                            {isAdmin&&!editingWageId&&!creatingWage&&<button
+                            {canManage&&!editingWageId&&!creatingWage&&<button
                               className="employer-icon-action employer-icon-edit"
                               type="button"
                               onClick={()=>beginEditWage(activeWageDetail)}
@@ -1249,7 +1295,7 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             </div>
             {employerFeedback && <div className="form-success" role="status">{employerFeedback}</div>}
             {employerError && <div className="form-error inline-error" role="alert">{employerError}</div>}
-            {isAdmin ? (
+            {canManage ? (
                         <form className="employer-form" onSubmit={handleCreateEmployer}>
             <div className="form-section-title">مشخصات پایه کارفرما</div>
             <div className="employer-form-grid">
@@ -1292,11 +1338,60 @@ export function EmployersPanel({ isAdmin, view, selectedEmployerId, onOpenEmploy
             </div>
           </form>
             ) : (
-              <p className="permission-note">ثبت کارفرما و ورود فایل اکسل فقط در اختیار مدیر سامانه است.</p>
+              <p className="permission-note">ثبت کارفرما و ورود فایل اکسل در اختیار مدیر سامانه و کارشناسان است.</p>
             )}
           </section>
 
         </>
+      )}
+      {pendingDeleteEmployer && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-4"
+          role="presentation"
+          onClick={() => setPendingDeleteEmployer(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-delete-employer-title"
+            dir="rtl"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <h3 id="confirm-delete-employer-title" className="text-base font-bold text-slate-900">
+              تأیید حذف کارفرما
+            </h3>
+            <p className="mt-2 text-sm leading-7 text-slate-600">
+              آیا از حذف کارفرمای «<strong className="text-slate-900">{pendingDeleteEmployer.legal_name}</strong>» مطمئن هستید؟ این عملیات قابل بازگشت نیست.
+              {pendingDeleteEmployer.versions.length > 0 && (
+                <>
+                  {" "}
+                  همچنین{" "}
+                  <strong className="text-rose-700">
+                    {faWholeNumberFormatter.format(pendingDeleteEmployer.versions.length)} نسخه مزد
+                  </strong>{" "}
+                  و ردیف‌های وابسته به آن حذف خواهند شد.
+                </>
+              )}
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setPendingDeleteEmployer(null)}
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDeleteEmployer()}
+                className="rounded-[10px] bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 transition-colors cursor-pointer"
+              >
+                حذف قطعی
+              </button>
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

@@ -6,8 +6,6 @@ import {
   paginateReportRows,
   type ExcelTableExportPayload,
   type ReportHeaderMetric,
-  type PageOrientation,
-  type PaperSize,
 } from "./exportDocuments";
 
 export interface ExportColumn<Row> {
@@ -50,9 +48,11 @@ function getPrintPortal(): HTMLElement {
   return portal;
 }
 
+const faNumberFormatter = new Intl.NumberFormat("fa-IR");
+
 function cellText(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
-  return typeof value === "number" ? new Intl.NumberFormat("fa-IR").format(value) : String(value);
+  return typeof value === "number" ? faNumberFormatter.format(value) : String(value);
 }
 
 function ExportReportModal<Row>({
@@ -74,24 +74,37 @@ function ExportReportModal<Row>({
   const [isCreatingExcel, setIsCreatingExcel] = useState(false);
   const [isCreatingPdf, setIsCreatingPdf] = useState(false);
   const [error, setError] = useState("");
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(() =>
+    typeof document !== "undefined" ? getPrintPortal() : null,
+  );
   const previewRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const generatedId = useId();
 
   useEffect(() => {
-    if (!isOpen) return;
-    setSelectedKeys(columns.map((column) => column.key));
-    setError("");
     setPortalContainer(getPrintPortal());
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     document.body.classList.add("print-portal-active");
-    return () => {
-      document.body.classList.remove("print-portal-active");
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCloseRef.current();
     };
-  }, [isOpen]);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.classList.remove("print-portal-active");
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
 
   const visibleColumns = useMemo(
     () => columns.filter((column) => selectedKeys.includes(column.key)),
     [columns, selectedKeys],
+  );
+  const totalColumnWidth = useMemo(
+    () => visibleColumns.reduce((sum, item) => sum + (item.width || 18), 0) || 1,
+    [visibleColumns],
   );
   const pageRows = useMemo(
     () => paginateReportRows(rows, visibleColumns, "portrait", "A4", {
@@ -193,7 +206,7 @@ function ExportReportModal<Row>({
         <table className={largeCenteredTable ? "report-page-table report-page-table-large-centered" : "report-page-table"}>
           <colgroup>
             {visibleColumns.map((column) => (
-              <col key={column.key} style={{ width: ((column.width || 18) / visibleColumns.reduce((sum, item) => sum + (item.width || 18), 0) * 100) + "%" }} />
+              <col key={column.key} style={{ width: ((column.width || 18) / totalColumnWidth * 100) + "%" }} />
             ))}
           </colgroup>
           <thead>
@@ -213,70 +226,81 @@ function ExportReportModal<Row>({
 
       <footer className="report-page-footer">
         <span>{title}</span>
-        <span>صفحه {new Intl.NumberFormat("fa-IR").format(pageIndex + 1)} از {new Intl.NumberFormat("fa-IR").format(pageRows.length)}</span>
+        <span>صفحه {faNumberFormatter.format(pageIndex + 1)} از {faNumberFormatter.format(pageRows.length)}</span>
       </footer>
     </article>
   ));
 
+  const modalMarkup = (
+    <div className="export-modal-backdrop" role="presentation" onClick={onClose}>
+      <style>{"@media print { @page { size: A4 portrait; margin: 0; } }"}</style>
+      <section
+        className="export-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={generatedId + "-title"}
+        dir="rtl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="export-modal-header">
+          <div>
+            <span className="export-modal-kicker">خروجی و چاپ</span>
+            <h2 id={generatedId + "-title"}>{title}</h2>
+          </div>
+          <button type="button" className="export-close-button" onClick={onClose} aria-label="بستن">×</button>
+        </header>
+
+        <div className="export-modal-controls">
+          <section className="export-control-section">
+            <div className="export-control-heading">
+              <strong>ستون‌های خروجی</strong>
+              <span>{faNumberFormatter.format(visibleColumns.length)} از {faNumberFormatter.format(columns.length)} ستون</span>
+            </div>
+            <div className="export-column-actions">
+              <button type="button" onClick={() => setSelectedKeys(columns.map((column) => column.key))}>انتخاب همه</button>
+              <button type="button" onClick={() => setSelectedKeys([])}>پاک کردن انتخاب</button>
+            </div>
+            <div className="export-column-grid">
+              {columns.map((column) => (
+                <label className="export-column-option" key={column.key}>
+                  <input
+                    type="checkbox"
+                    checked={selectedKeys.includes(column.key)}
+                    onChange={() => toggleColumn(column.key)}
+                  />
+                  <span>{column.label}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {error && <p className="export-modal-error" role="alert">{error}</p>}
+        <div className="export-preview-heading">
+          <strong>پیش‌نمایش برگه‌ها</strong>
+          <span>{faNumberFormatter.format(pageRows.length)} صفحه · {faNumberFormatter.format(rows.length)} رکورد</span>
+        </div>
+        <div className="export-preview-scroll" ref={previewRef}>{paperPages}</div>
+
+        <footer className="export-modal-footer">
+          <button type="button" className="export-secondary-button" onClick={onClose}>انصراف</button>
+          <div className="export-primary-actions">
+            <button type="button" className="export-excel-button" onClick={() => void handleExcel()} disabled={visibleColumns.length === 0 || isCreatingExcel}>
+              {isCreatingExcel ? "در حال ساخت اکسل..." : "⇩ خروجی اکسل"}
+            </button>
+            <button type="button" className="export-pdf-button" onClick={() => void handlePdf()} disabled={visibleColumns.length === 0 || isCreatingPdf}>
+              {isCreatingPdf ? "در حال ساخت PDF..." : "⇩ دانلود PDF"}
+            </button>
+            <button type="button" className="export-print-button" onClick={() => window.print()} disabled={visibleColumns.length === 0}>چاپ سند</button>
+          </div>
+        </footer>
+      </section>
+    </div>
+  );
+
   return (
     <>
-      <style>{"@media print { @page { size: A4 portrait; margin: 0; } }"}</style>
-      <div className="export-modal-backdrop" role="presentation">
-        <section className="export-modal" role="dialog" aria-modal="true" aria-labelledby={generatedId + "-title"} dir="rtl">
-          <header className="export-modal-header">
-            <div>
-              <span className="export-modal-kicker">خروجی و چاپ</span>
-              <h2 id={generatedId + "-title"}>{title}</h2>
-            </div>
-            <button type="button" className="export-close-button" onClick={onClose} aria-label="بستن">×</button>
-          </header>
-
-          <div className="export-modal-controls">
-<section className="export-control-section">
-              <div className="export-control-heading">
-                <strong>ستون‌های خروجی</strong>
-                <span>{new Intl.NumberFormat("fa-IR").format(visibleColumns.length)} از {new Intl.NumberFormat("fa-IR").format(columns.length)} ستون</span>
-              </div>
-              <div className="export-column-actions">
-                <button type="button" onClick={() => setSelectedKeys(columns.map((column) => column.key))}>انتخاب همه</button>
-                <button type="button" onClick={() => setSelectedKeys([])}>پاک کردن انتخاب</button>
-              </div>
-              <div className="export-column-grid">
-                {columns.map((column) => (
-                  <label className="export-column-option" key={column.key}>
-                    <input
-                      type="checkbox"
-                      checked={selectedKeys.includes(column.key)}
-                      onChange={() => toggleColumn(column.key)}
-                    />
-                    <span>{column.label}</span>
-                  </label>
-                ))}
-              </div>
-            </section>
-          </div>
-
-          {error && <p className="export-modal-error" role="alert">{error}</p>}
-          <div className="export-preview-heading">
-            <strong>پیش‌نمایش برگه‌ها</strong>
-            <span>{new Intl.NumberFormat("fa-IR").format(pageRows.length)} صفحه · {new Intl.NumberFormat("fa-IR").format(rows.length)} رکورد</span>
-          </div>
-          <div className="export-preview-scroll" ref={previewRef}>{paperPages}</div>
-
-          <footer className="export-modal-footer">
-            <button type="button" className="export-secondary-button" onClick={onClose}>انصراف</button>
-            <div className="export-primary-actions">
-              <button type="button" className="export-excel-button" onClick={() => void handleExcel()} disabled={visibleColumns.length === 0 || isCreatingExcel}>
-                {isCreatingExcel ? "در حال ساخت اکسل..." : "⇩ خروجی اکسل"}
-              </button>
-              <button type="button" className="export-pdf-button" onClick={() => void handlePdf()} disabled={visibleColumns.length === 0 || isCreatingPdf}>
-                {isCreatingPdf ? "در حال ساخت PDF..." : "⇩ دانلود PDF"}
-              </button>
-              <button type="button" className="export-print-button" onClick={() => window.print()} disabled={visibleColumns.length === 0}>چاپ سند</button>
-            </div>
-          </footer>
-        </section>
-      </div>
+      {typeof document !== "undefined" && createPortal(modalMarkup, document.body)}
       {portalContainer && createPortal(paperPages, portalContainer)}
     </>
   );
@@ -313,7 +337,7 @@ export function ExportReportButton<Row>(props: ExportReportButtonProps<Row>) {
         <ExportTriggerIcon type={iconType} />
         {!isIconOnly && accessibleLabel}
       </button>
-      <ExportReportModal {...props} isOpen={isOpen} onClose={() => setIsOpen(false)} />
+      {isOpen && <ExportReportModal {...props} isOpen={isOpen} onClose={() => setIsOpen(false)} />}
     </>
   );
 }

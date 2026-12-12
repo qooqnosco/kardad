@@ -1,15 +1,21 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useState, type FormEvent } from "react";
 import {
   BookMarked,
   BookOpen,
   Briefcase,
   Building2,
   Calculator,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
   FileBarChart2,
   FileText,
   FolderKanban,
+  KeyRound,
   LayoutDashboard,
   PlusCircle,
+  RefreshCw,
   Scale,
   Search,
   Settings,
@@ -17,14 +23,18 @@ import {
   Table2,
   UserCog,
   Users,
+  X,
 } from "lucide-react";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { createLoginProof, derivePasswordMaterial } from "./password";
-import { EmployersPanel } from "./EmployersPanel";
 import { ExportReportButton } from "./ExportReportModal";
 import { ModernRtlSidebar, type SidebarGroup } from "./ModernRtlSidebar";
 import { JalaliDatePicker } from "./components/JalaliDatePicker";
-import { jalaliToGregorianIso } from "./utils/validation";
+
+const EmployersPanel = lazy(() =>
+  import("./EmployersPanel").then((module) => ({ default: module.EmployersPanel })),
+);
+import { jalaliToGregorianIso, toEnglishDigits } from "./utils/validation";
 
 const modules = [
   { id: "dashboard", title: "داشبورد کارشناسی", icon: "▦", group: "اصلی" },
@@ -214,17 +224,6 @@ type AdminUser = {
   roles: { code: string; title: string }[];
 };
 
-type StaffInvitation = {
-  id: string;
-  email: string | null;
-  mobile: string | null;
-  display_name: string;
-  role_code: "EXPERT" | "REVIEWER";
-  expires_at: string;
-  created_at: string;
-  invited_by_name: string;
-};
-
 type AssignableUser = {
   id: string;
   displayName: string;
@@ -325,14 +324,16 @@ function safeErrorMessage(error: unknown, fallback: string): string {
   return /[\u0600-\u06FF]/.test(message) ? message : fallback;
 }
 
+const persianMediumDateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
 function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = value.includes("T") ? new Date(value) : new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  }).format(date);
+  return persianMediumDateFormatter.format(date);
 }
 
 async function responseError(response: Response): Promise<string> {
@@ -367,6 +368,9 @@ async function responseError(response: Response): Promise<string> {
   }
   if (code === "USER_ALREADY_EXISTS") {
     return "برای این رایانامه یا شماره همراه حساب کاربری وجود دارد.";
+  }
+  if (code === "USER_NOT_FOUND") {
+    return "حساب کاربری موردنظر در سامانه یافت نشد.";
   }
   if (code === "INVITATION_ALREADY_ACTIVE") {
     return "برای این مشخصات یک دعوت فعال وجود دارد.";
@@ -668,11 +672,6 @@ function LoginScreen({
             </button>
           </div>
         )}
-        {!needsBootstrap && (
-          <div className="auth-note">
-            ایجاد حساب از این صفحه امکان‌پذیر نیست. حساب‌های کارشناسی باید از مسیر مدیریت امن سامانه ایجاد شوند.
-          </div>
-        )}
         <div className="auth-footer">کلیه درخواست‌ها با نشست امن و کنترل دسترسی سمت سرور بررسی می‌شوند.</div>
       </section>
     </main>
@@ -748,36 +747,89 @@ function InvitationScreen({
   );
 }
 
+function generateStrongPassword(): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const all = upper + lower + digits;
+
+  const pickUnbiased = (alphabet: string): string => {
+    const limit = Math.floor(256 / alphabet.length) * alphabet.length;
+    const buf = new Uint8Array(1);
+    while (true) {
+      crypto.getRandomValues(buf);
+      if (buf[0] < limit) return alphabet[buf[0] % alphabet.length];
+    }
+  };
+
+  const chars: string[] = [
+    pickUnbiased(upper),
+    pickUnbiased(lower),
+    pickUnbiased(digits),
+  ];
+  while (chars.length < 16) {
+    chars.push(pickUnbiased(all));
+  }
+  // Fisher-Yates shuffle using crypto.getRandomValues
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const limit = Math.floor(256 / (i + 1)) * (i + 1);
+    const buf = new Uint8Array(1);
+    let rand = 0;
+    while (true) {
+      crypto.getRandomValues(buf);
+      if (buf[0] < limit) {
+        rand = buf[0] % (i + 1);
+        break;
+      }
+    }
+    const tmp = chars[i];
+    chars[i] = chars[rand];
+    chars[rand] = tmp;
+  }
+  return `${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8, 12).join("")}-${chars.slice(12, 16).join("")}`;
+}
+
+type IssuedCredential = {
+  displayName: string;
+  identifier: string;
+  password: string;
+  mode: "create" | "reset";
+};
+
 function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
-  const [inviteUrl, setInviteUrl] = useState("");
+  const [issuedCredential, setIssuedCredential] = useState<IssuedCredential | null>(null);
+  const [copiedCredential, setCopiedCredential] = useState(false);
+
+  // Direct create user form state
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
   const [roleCode, setRoleCode] = useState<"EXPERT" | "REVIEWER">("EXPERT");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
+
+  // Inline password reset state for existing users
+  const [resetUserId, setResetUserId] = useState<string | null>(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   async function refresh() {
     if (!isAdmin) return;
     setIsLoading(true);
     setError("");
     try {
-      const [userResponse, invitationResponse] = await Promise.all([
-        fetch("/api/admin/users", { credentials: "same-origin" }),
-        fetch("/api/admin/invitations", { credentials: "same-origin" }),
-      ]);
+      const userResponse = await fetch("/api/admin/users", { credentials: "same-origin" });
       if (!userResponse.ok) throw new Error(await responseError(userResponse));
-      if (!invitationResponse.ok) throw new Error(await responseError(invitationResponse));
-      const [userBody, invitationBody] = await Promise.all([
-        userResponse.json() as Promise<{ users: AdminUser[] }>,
-        invitationResponse.json() as Promise<{ invitations: StaffInvitation[] }>,
-      ]);
+      const userBody = await userResponse.json() as { users: AdminUser[] };
       setUsers(userBody.users);
-      setInvitations(invitationBody.invitations);
     } catch (reason) {
       setError(safeErrorMessage(reason, "دریافت فهرست کاربران ناموفق بود."));
     } finally {
@@ -789,61 +841,194 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
     void refresh();
   }, [isAdmin]);
 
-  async function createInvitation(event: FormEvent<HTMLFormElement>) {
+  async function createUserDirectly(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsSaving(true);
-    setFeedback("");
     setError("");
-    setInviteUrl("");
+    setFeedback("");
+    setIssuedCredential(null);
+    setCopiedCredential(false);
+
+    const trimmedName = displayName.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedMobile = toEnglishDigits(mobile).replace(/[\s-]/g, "").trim();
+
+    if (trimmedName.length < 2) {
+      setError("نام و نام خانوادگی باید حداقل ۲ نویسه باشد.");
+      return;
+    }
+    if (!normalizedEmail && !normalizedMobile) {
+      setError("حداقل یکی از رایانامه یا شماره همراه باید وارد شود.");
+      return;
+    }
+    if (normalizedMobile && !/^\+?[0-9]{8,20}$/.test(normalizedMobile)) {
+      setError("شماره همراه باید فقط شامل ارقام (و در صورت نیاز علامت + در ابتدا) و بین ۸ تا ۲۰ رقم باشد.");
+      return;
+    }
+    if (password.length < 14 || password.length > 128) {
+      setError("گذرواژه باید بین ۱۴ تا ۱۲۸ نویسه باشد.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("گذرواژه و تکرار آن یکسان نیستند.");
+      return;
+    }
+
+    setIsSaving(true);
     try {
-      const response = await fetch("/api/admin/invitations", {
+      const saltResponse = await fetch("/api/admin/users/password-salt", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          displayName: displayName.trim(),
-          email: email.trim() || undefined,
-          mobile: mobile.trim() || undefined,
+          email: normalizedEmail || undefined,
+          mobile: normalizedMobile || undefined,
+        }),
+      });
+      if (!saltResponse.ok) throw new Error(await responseError(saltResponse));
+      const saltBody = await saltResponse.json() as { salt: string; iterations: number; algorithm: string };
+      if (saltBody.algorithm !== "PBKDF2-SHA-256" || saltBody.iterations !== PASSWORD_ITERATIONS) {
+        throw new Error("پیکربندی احراز هویت معتبر نیست.");
+      }
+
+      const material = await derivePasswordMaterial(password, saltBody.salt);
+
+      const response = await fetch("/api/admin/users", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: trimmedName,
+          email: normalizedEmail || undefined,
+          mobile: normalizedMobile || undefined,
           roleCode,
+          salt: material.salt,
+          verifier: material.verifier,
         }),
       });
       if (!response.ok) throw new Error(await responseError(response));
-      const body = await response.json() as { inviteUrl: string };
-      setInviteUrl(body.inviteUrl);
+
+      const createdIdentifier = normalizedEmail || normalizedMobile;
+      setIssuedCredential({
+        displayName: trimmedName,
+        identifier: createdIdentifier,
+        password,
+        mode: "create",
+      });
       setDisplayName("");
       setEmail("");
       setMobile("");
-      setFeedback("دعوت ایجاد شد. پیوند را فقط از طریق یک کانال امن برای فرد موردنظر بفرستید.");
+      setPassword("");
+      setConfirmPassword("");
+      setShowCreatePassword(false);
+      setFeedback(`حساب کاربری «${trimmedName}» با گذرواژه اولیه ایجاد شد و اکنون قابل ورود است.`);
       await refresh();
     } catch (reason) {
-      setError(safeErrorMessage(reason, "ایجاد دعوت ناموفق بود."));
+      setError(safeErrorMessage(reason, "ایجاد حساب کاربری ناموفق بود."));
     } finally {
       setIsSaving(false);
     }
   }
 
-  async function revokeInvitation(invitationId: string) {
+  function openResetForm(userId: string) {
     setError("");
     setFeedback("");
+    if (resetUserId === userId) {
+      setResetUserId(null);
+      setResetPassword("");
+      setResetConfirmPassword("");
+      setShowResetPassword(false);
+      return;
+    }
+    setResetUserId(userId);
+    setResetPassword("");
+    setResetConfirmPassword("");
+    setShowResetPassword(false);
+  }
+
+  async function submitUserPasswordReset(event: FormEvent<HTMLFormElement>, targetUser: AdminUser) {
+    event.preventDefault();
+    setError("");
+    setFeedback("");
+    setIssuedCredential(null);
+    setCopiedCredential(false);
+
+    if (resetPassword.length < 14 || resetPassword.length > 128) {
+      setError("گذرواژه جدید باید بین ۱۴ تا ۱۲۸ نویسه باشد.");
+      return;
+    }
+    if (resetPassword !== resetConfirmPassword) {
+      setError("گذرواژه جدید و تکرار آن یکسان نیستند.");
+      return;
+    }
+
+    setIsResetting(true);
     try {
-      const response = await fetch(`/api/admin/invitations/${encodeURIComponent(invitationId)}`, {
-        method: "DELETE",
+      const saltResponse = await fetch("/api/admin/users/password-salt", {
+        method: "POST",
         credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: targetUser.id }),
+      });
+      if (!saltResponse.ok) throw new Error(await responseError(saltResponse));
+      const saltBody = await saltResponse.json() as { salt: string; iterations: number; algorithm: string };
+      if (saltBody.algorithm !== "PBKDF2-SHA-256" || saltBody.iterations !== PASSWORD_ITERATIONS) {
+        throw new Error("پیکربندی احراز هویت معتبر نیست.");
+      }
+
+      const material = await derivePasswordMaterial(resetPassword, saltBody.salt);
+
+      const response = await fetch(`/api/admin/users/${encodeURIComponent(targetUser.id)}/password`, {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          salt: material.salt,
+          verifier: material.verifier,
+        }),
       });
       if (!response.ok) throw new Error(await responseError(response));
-      setFeedback("دعوت لغو شد.");
-      await refresh();
+
+      setIssuedCredential({
+        displayName: targetUser.displayName,
+        identifier: targetUser.email || targetUser.mobile || "—",
+        password: resetPassword,
+        mode: "reset",
+      });
+      setResetUserId(null);
+      setResetPassword("");
+      setResetConfirmPassword("");
+      setShowResetPassword(false);
+      setFeedback(`گذرواژه جدید برای «${targetUser.displayName}» ثبت شد و نشست‌های قبلی این کاربر باطل گردید.`);
     } catch (reason) {
-      setError(safeErrorMessage(reason, "لغو دعوت ناموفق بود."));
+      setError(safeErrorMessage(reason, "تغییر گذرواژه ناموفق بود."));
+    } finally {
+      setIsResetting(false);
     }
   }
 
-  async function copyInviteUrl() {
+  function handleGenerateCreatePassword() {
+    const generated = generateStrongPassword();
+    setPassword(generated);
+    setConfirmPassword(generated);
+    setShowCreatePassword(true);
+  }
+
+  function handleGenerateResetPassword() {
+    const generated = generateStrongPassword();
+    setResetPassword(generated);
+    setResetConfirmPassword(generated);
+    setShowResetPassword(true);
+  }
+
+  async function copyIssuedCredential() {
+    if (!issuedCredential) return;
+    const text = `نام کاربر: ${issuedCredential.displayName}\nشناسه ورود: ${issuedCredential.identifier}\nگذرواژه: ${issuedCredential.password}`;
     try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setFeedback("پیوند دعوت کپی شد؛ آن را محرمانه نگه دارید.");
+      await navigator.clipboard.writeText(text);
+      setCopiedCredential(true);
+      setFeedback("اطلاعات ورود کپی شد؛ آن را فقط از مسیر امن در اختیار کاربر قرار دهید.");
     } catch {
-      setFeedback("کپی خودکار ممکن نشد؛ پیوند را از کادر انتخاب و کپی کنید.");
+      setFeedback("کپی خودکار ممکن نشد؛ اطلاعات را از کادر زیر انتخاب و کپی کنید.");
     }
   }
 
@@ -851,68 +1036,211 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
     return (
       <section className="content-card module-placeholder">
         <h2>دسترسی محدود</h2>
-        <p>مدیریت کاربران و دعوت اعضا فقط در اختیار مدیر سامانه است.</p>
+        <p>مدیریت کاربران و تعیین گذرواژه فقط در اختیار مدیر سامانه است.</p>
       </section>
     );
   }
+
+  const createPasswordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
+  const resetPasswordMismatch = resetConfirmPassword.length > 0 && resetPassword !== resetConfirmPassword;
 
   return (
     <div className="admin-users-layout">
       {error && <div className="form-error" role="alert">{error}</div>}
       {feedback && <div className="form-success" role="status">{feedback}</div>}
+
+      {issuedCredential && (
+        <section className="content-card">
+          <div className="invite-link-panel !mt-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label>
+                {issuedCredential.mode === "create"
+                  ? `اطلاعات ورود حساب جدید (${issuedCredential.displayName})`
+                  : `گذرواژه جدید ثبت‌شده برای ${issuedCredential.displayName}`}
+              </label>
+              <button
+                type="button"
+                className="text-button inline-flex items-center gap-1"
+                onClick={() => {
+                  setIssuedCredential(null);
+                  setCopiedCredential(false);
+                }}
+              >
+                <X className="w-4 h-4" />
+                بستن
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-slate-600">شناسه ورود</span>
+                <input
+                  value={issuedCredential.identifier}
+                  readOnly
+                  dir="ltr"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm font-mono text-slate-800"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-slate-600">گذرواژه</span>
+                <input
+                  value={issuedCredential.password}
+                  readOnly
+                  dir="ltr"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm font-mono text-slate-800"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+              <small>این گذرواژه فقط همین یک بار نمایش داده می‌شود و در سرور به صورت متن خام نگهداری نمی‌شود.</small>
+              <button
+                className="secondary-button inline-flex items-center gap-1.5"
+                type="button"
+                onClick={() => void copyIssuedCredential()}
+              >
+                {copiedCredential ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {copiedCredential ? "کپی شد" : "کپی اطلاعات ورود"}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="content-card">
         <div className="card-heading">
           <div>
-            <h2>دعوت کارشناس یا بازبین</h2>
-            <p>حساب عمومی ساخته نمی‌شود؛ دعوت اختصاصی تا ۷۲ ساعت اعتبار دارد.</p>
+            <h2>ایجاد کارشناس یا بازبین</h2>
+            <p>بدون نیاز به دعوتنامه؛ حساب کاربری با گذرواژه تعیین‌شده توسط مدیر فوراً فعال می‌شود.</p>
           </div>
         </div>
-        <form className="admin-invite-form" onSubmit={createInvitation}>
+        <form className="admin-invite-form" onSubmit={createUserDirectly} autoComplete="off">
           <div className="case-form-grid">
             <div className="field">
-              <label htmlFor="invite-display-name">نام و نام خانوادگی *</label>
-              <input id="invite-display-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} minLength={2} maxLength={120} required />
+              <label htmlFor="create-user-display-name">نام و نام خانوادگی *</label>
+              <input
+                id="create-user-display-name"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                minLength={2}
+                maxLength={120}
+                required
+              />
             </div>
             <div className="field">
-              <label htmlFor="invite-role">نقش</label>
-              <select id="invite-role" value={roleCode} onChange={(event) => setRoleCode(event.target.value as "EXPERT" | "REVIEWER")}>
+              <label htmlFor="create-user-role">نقش</label>
+              <select
+                id="create-user-role"
+                value={roleCode}
+                onChange={(event) => setRoleCode(event.target.value as "EXPERT" | "REVIEWER")}
+              >
                 <option value="EXPERT">کارشناس</option>
                 <option value="REVIEWER">بازبین</option>
               </select>
             </div>
             <div className="field">
-              <label htmlFor="invite-email">رایانامه</label>
-              <input id="invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} />
+              <label htmlFor="create-user-email">رایانامه</label>
+              <input
+                id="create-user-email"
+                type="email"
+                dir="ltr"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="expert@example.com"
+                maxLength={254}
+              />
             </div>
             <div className="field">
-              <label htmlFor="invite-mobile">شماره همراه بین‌المللی</label>
-              <input id="invite-mobile" type="tel" value={mobile} onChange={(event) => setMobile(event.target.value)} placeholder="+989121234567" maxLength={16} />
+              <label htmlFor="create-user-mobile">شماره همراه</label>
+              <input
+                id="create-user-mobile"
+                type="tel"
+                dir="ltr"
+                value={mobile}
+                onChange={(event) => setMobile(event.target.value)}
+                placeholder="09121234567"
+                maxLength={20}
+              />
+            </div>
+            <div className="field">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="create-user-password">گذرواژه اولیه * (حداقل ۱۴ نویسه)</label>
+                <button
+                  type="button"
+                  onClick={handleGenerateCreatePassword}
+                  className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  تولید رمز قوی
+                </button>
+              </div>
+              <div className="relative flex items-center">
+                <input
+                  id="create-user-password"
+                  type={showCreatePassword ? "text" : "password"}
+                  dir="ltr"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  minLength={14}
+                  maxLength={128}
+                  required
+                  className="w-full !pl-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePassword((prev) => !prev)}
+                  aria-label={showCreatePassword ? "پنهان کردن گذرواژه" : "نمایش گذرواژه"}
+                  className="absolute left-2.5 text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                >
+                  {showCreatePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="create-user-confirm-password">تکرار گذرواژه *</label>
+              <input
+                id="create-user-confirm-password"
+                type={showCreatePassword ? "text" : "password"}
+                dir="ltr"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                minLength={14}
+                maxLength={128}
+                required
+              />
+              {createPasswordMismatch && (
+                <small className="text-rose-600 text-xs">تکرار گذرواژه با گذرواژه واردشده مطابقت ندارد.</small>
+              )}
             </div>
           </div>
-          <p className="privacy-note">حداقل یکی از رایانامه یا شماره همراه باید وارد شود. سامانه هنوز پیامک یا ایمیل ارسال نمی‌کند؛ مدیر باید پیوند یک‌بارمصرف را دستی و از کانال امن به فرد دعوت‌شده تحویل دهد.</p>
+          <p className="privacy-note">
+            حداقل یکی از رایانامه یا شماره همراه الزامی است. گذرواژه پیش از ارسال در مرورگر رمزنگاری می‌شود و کاربر بلافاصله می‌تواند با شناسه و گذرواژه تعیین‌شده وارد سامانه شود.
+          </p>
           <div className="form-actions">
-            <button className="primary-button action-invite" type="submit" disabled={isSaving || displayName.trim().length < 2 || (!email.trim() && !mobile.trim())}>
-              {isSaving ? "در حال ایجاد دعوت..." : "ایجاد پیوند دعوت"}
+            <button
+              className="primary-button action-invite"
+              type="submit"
+              disabled={
+                isSaving ||
+                displayName.trim().length < 2 ||
+                (!email.trim() && !mobile.trim()) ||
+                password.length < 14 ||
+                password !== confirmPassword
+              }
+            >
+              {isSaving ? "در حال ایجاد حساب..." : "ایجاد حساب و ثبت گذرواژه"}
             </button>
           </div>
         </form>
-        {inviteUrl && (
-          <div className="invite-link-panel">
-            <label htmlFor="generated-invite-link">پیوند محرمانه دعوت</label>
-            <div className="invite-link-row">
-              <input id="generated-invite-link" value={inviteUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
-              <button className="secondary-button action-copy" type="button" onClick={copyInviteUrl}>کپی پیوند</button>
-            </div>
-            <small>این پیوند فقط یک بار نمایش داده می‌شود. در سوابق سامانه فقط هش توکن نگهداری می‌شود.</small>
-          </div>
-        )}
       </section>
 
       <section className="content-card">
         <div className="card-heading">
           <div>
             <h2>کاربران سامانه</h2>
-            <p>{users.length} حساب ثبت‌شده</p>
+            <p>{users.length} حساب ثبت‌شده — برای تعیین یا تغییر رمز هر کاربر روی «تعیین رمز» کلیک کنید</p>
           </div>
           <div className="admin-users-heading-actions">
             {users.length > 0 && <ExportReportButton
@@ -933,55 +1261,130 @@ function AdminUsersPanel({ isAdmin }: { isAdmin: boolean }) {
           <div className="question-empty">هنوز حساب کاربری دیگری ایجاد نشده است.</div>
         ) : (
           <div className="staff-list">
-            {users.map((item) => (
-              <article className="staff-row" key={item.id}>
-                <div className="party-avatar" aria-hidden="true">{item.displayName.slice(0, 1) || "ک"}</div>
-                <div className="party-info">
-                  <strong>{item.displayName}</strong>
-                  <span>{item.email || item.mobile || "بدون راه ارتباطی"}</span>
-                  <small>{item.roles.map((role) => role.title).join("، ") || "بدون نقش"}</small>
-                </div>
-                <span className={`staff-status ${item.status === "ACTIVE" ? "staff-active" : ""}`}>{item.status === "ACTIVE" ? "فعال" : item.status}</span>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+            {users.map((item) => {
+              const isResetOpen = resetUserId === item.id;
+              const contactParts = [item.email, item.mobile].filter(Boolean);
+              return (
+                <div key={item.id} className="flex flex-col gap-2">
+                  <article className="staff-row flex-wrap">
+                    <div className="party-avatar" aria-hidden="true">{item.displayName.slice(0, 1) || "ک"}</div>
+                    <div className="party-info">
+                      <strong>{item.displayName}</strong>
+                      <span dir="ltr" className="text-right">
+                        {contactParts.length > 0 ? contactParts.join(" · ") : "بدون راه ارتباطی"}
+                      </span>
+                      <small>{item.roles.map((role) => role.title).join("، ") || "بدون نقش"}</small>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`staff-status ${item.status === "ACTIVE" ? "staff-active" : ""}`}>
+                        {item.status === "ACTIVE" ? "فعال" : item.status}
+                      </span>
+                      <button
+                        type="button"
+                        className="secondary-button inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs"
+                        onClick={() => openResetForm(item.id)}
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        {isResetOpen ? "بستن" : "تعیین رمز"}
+                      </button>
+                    </div>
+                  </article>
 
-      <section className="content-card">
-        <div className="card-heading">
-          <div>
-            <h2>دعوت‌های فعال</h2>
-            <p>پیوندهای استفاده‌نشده که هنوز منقضی نشده‌اند</p>
-          </div>
-          {invitations.length > 0 && <ExportReportButton
-            title="دعوت‌های فعال سامانه" filenameBase="دعوت‌های_فعال"
-            rows={invitations}
-            columns={[
-              { key: "display_name", label: "نام دعوت‌شونده", width: 24, value: (item) => item.display_name },
-              { key: "role", label: "نقش", width: 16, value: (item) => item.role_code === "EXPERT" ? "کارشناس" : "بازبین" },
-              { key: "email", label: "رایانامه", width: 28, value: (item) => item.email || "—" },
-              { key: "mobile", label: "شماره همراه", width: 18, value: (item) => item.mobile || "—" },
-              { key: "expires_at", label: "زمان انقضا", width: 20, value: (item) => formatDate(item.expires_at) },
-              { key: "invited_by", label: "دعوت‌کننده", width: 22, value: (item) => item.invited_by_name },
-            ]}
-          />}
-        </div>
-        {invitations.length === 0 ? (
-          <div className="question-empty">دعوت فعالی وجود ندارد.</div>
-        ) : (
-          <div className="staff-list">
-            {invitations.map((item) => (
-              <article className="staff-row" key={item.id}>
-                <div className="party-avatar" aria-hidden="true">✉</div>
-                <div className="party-info">
-                  <strong>{item.display_name}</strong>
-                  <span>{item.email || item.mobile} · {item.role_code === "EXPERT" ? "کارشناس" : "بازبین"}</span>
-                  <small>انقضا: {formatDate(item.expires_at)}</small>
+                  {isResetOpen && (
+                    <form
+                      onSubmit={(event) => void submitUserPasswordReset(event, item)}
+                      autoComplete="off"
+                      className="rounded-xl border border-slate-200 bg-slate-50/90 p-4 flex flex-col gap-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="text-sm text-slate-800">
+                          تعیین گذرواژه جدید برای {item.displayName}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={handleGenerateResetPassword}
+                          className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          تولید رمز قوی
+                        </button>
+                      </div>
+                      <div className="case-form-grid">
+                        <div className="field">
+                          <label htmlFor={`reset-pass-${item.id}`}>گذرواژه جدید * (حداقل ۱۴ نویسه)</label>
+                          <div className="relative flex items-center">
+                            <input
+                              id={`reset-pass-${item.id}`}
+                              type={showResetPassword ? "text" : "password"}
+                              dir="ltr"
+                              autoComplete="new-password"
+                              value={resetPassword}
+                              onChange={(event) => setResetPassword(event.target.value)}
+                              minLength={14}
+                              maxLength={128}
+                              required
+                              className="w-full !pl-10 bg-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowResetPassword((prev) => !prev)}
+                              aria-label={showResetPassword ? "پنهان کردن گذرواژه" : "نمایش گذرواژه"}
+                              className="absolute left-2.5 text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                            >
+                              {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="field">
+                          <label htmlFor={`reset-confirm-${item.id}`}>تکرار گذرواژه جدید *</label>
+                          <input
+                            id={`reset-confirm-${item.id}`}
+                            type={showResetPassword ? "text" : "password"}
+                            dir="ltr"
+                            autoComplete="new-password"
+                            value={resetConfirmPassword}
+                            onChange={(event) => setResetConfirmPassword(event.target.value)}
+                            minLength={14}
+                            maxLength={128}
+                            required
+                            className="bg-white"
+                          />
+                          {resetPasswordMismatch && (
+                            <small className="text-rose-600 text-xs">تکرار گذرواژه با گذرواژه جدید یکسان نیست.</small>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <small className="text-xs text-slate-600">
+                          پس از ذخیره، نشست‌های فعال قبلی این کاربر باطل می‌شود.
+                        </small>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => openResetForm(item.id)}
+                            disabled={isResetting}
+                          >
+                            انصراف
+                          </button>
+                          <button
+                            type="submit"
+                            className="primary-button"
+                            disabled={
+                              isResetting ||
+                              resetPassword.length < 14 ||
+                              resetPassword !== resetConfirmPassword
+                            }
+                          >
+                            {isResetting ? "در حال ذخیره..." : "ذخیره گذرواژه جدید"}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  )}
                 </div>
-                <button className="text-button revoke-invite action-delete" type="button" onClick={() => void revokeInvitation(item.id)}>لغو دعوت</button>
-              </article>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -1025,27 +1428,37 @@ function CaseList({
   );
 }
 
+const tehranClockFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Tehran",
+});
+
 function formatHeaderDateTime(value: Date): string {
-  const parts = new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-    timeZone: "Asia/Tehran",
-  }).formatToParts(value);
+  const parts = tehranClockFormatter.formatToParts(value);
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("year")}/${part("month")}/${part("day")} - ${part("hour")}:${part("minute")}:${part("second")}`;
 }
 
-function App() {
-  const [headerNow, setHeaderNow] = useState(() => new Date());
+function LiveTehranClock() {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const interval = window.setInterval(() => setHeaderNow(new Date()), 1000);
+    const interval = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(interval);
   }, []);
+  return (
+    <time className="topbar-clock" dateTime={now.toISOString()} aria-label="تاریخ و ساعت تهران">
+      {formatHeaderDateTime(now)}
+    </time>
+  );
+}
+
+function App() {
 
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
@@ -1101,6 +1514,8 @@ function App() {
   const [isSavingAssignment, setIsSavingAssignment] = useState(false);
   const [assignmentUserId, setAssignmentUserId] = useState("");
   const [assignmentRole, setAssignmentRole] = useState<CaseAssignment["assignment_role"]>("LEAD_EXPERT");
+  const [employerSummary, setEmployerSummary] = useState<{ count: number; wageVersions: number } | null>(null);
+  const [isLoadingEmployerSummary, setIsLoadingEmployerSummary] = useState(false);
 
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
   const sectionToneByGroup: Record<string, string> = {
@@ -1112,8 +1527,9 @@ function App() {
     "مدیریت": "slate",
   };
   const activeSectionTone = sectionToneByGroup[selectedModule.group] ?? "blue";
-  const canCreateCase = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN" || role.code === "EXPERT"));
   const isAdmin = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN"));
+  const hasFullAccess = Boolean(user?.roles.some((role) => role.code === "SYSTEM_ADMIN" || role.code === "EXPERT"));
+  const canCreateCase = hasFullAccess;
   const openCases = cases.filter((record) => record.status === "OPEN" || record.status === "IN_PROGRESS").length;
 
   const sidebarGroups: SidebarGroup[] = [
@@ -1147,7 +1563,7 @@ function App() {
           icon: Building2,
           accentHex: "#0D9488",
         },
-        ...(isAdmin
+        ...(hasFullAccess
           ? [
               {
                 key: "employerNew",
@@ -1228,21 +1644,25 @@ function App() {
         },
       ],
     },
-    {
-      key: "GROUP_ADMIN",
-      label: "مدیریت",
-      icon: Settings,
-      accentHex: "#475569",
-      accentToHex: "#334155",
-      children: [
-        {
-          key: "users",
-          label: "کاربران و دسترسی‌ها",
-          icon: UserCog,
-          accentHex: "#475569",
-        },
-      ],
-    },
+    ...(isAdmin
+      ? [
+          {
+            key: "GROUP_ADMIN",
+            label: "مدیریت",
+            icon: Settings,
+            accentHex: "#475569",
+            accentToHex: "#334155",
+            children: [
+              {
+                key: "users",
+                label: "کاربران و دسترسی‌ها",
+                icon: UserCog,
+                accentHex: "#475569",
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   useEffect(() => {
@@ -1301,6 +1721,33 @@ function App() {
       activeEffect = false;
     };
   }, [authStatus, user]);
+
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !user || active !== "dashboard") return;
+    let activeEffect = true;
+    setIsLoadingEmployerSummary(true);
+    (async () => {
+      try {
+        const response = await fetch("/api/employers", { credentials: "same-origin" });
+        if (!response.ok) return;
+        const body = await response.json() as { employers: { id: string; versions?: unknown[] }[] };
+        if (!activeEffect) return;
+        const employersList = body.employers ?? [];
+        const wageVersions = employersList.reduce(
+          (total, item) => total + (Array.isArray(item.versions) ? item.versions.length : 0),
+          0,
+        );
+        setEmployerSummary({ count: employersList.length, wageVersions });
+      } catch {
+        // Ignore transient dashboard summary fetch errors.
+      } finally {
+        if (activeEffect) setIsLoadingEmployerSummary(false);
+      }
+    })();
+    return () => {
+      activeEffect = false;
+    };
+  }, [authStatus, user, active]);
 
   async function handleAcceptInvitation(password: string) {
     if (!inviteToken) return;
@@ -1509,7 +1956,7 @@ function App() {
   }
 
   async function refreshAssignments(caseId: string) {
-    if (!isAdmin) return;
+    if (!hasFullAccess) return;
     setIsLoadingAssignments(true);
     setAssignmentError("");
     try {
@@ -1705,7 +2152,7 @@ function App() {
       await Promise.all([
         refreshQuestions(caseId),
         refreshParties(caseId),
-        isAdmin ? refreshAssignments(caseId) : Promise.resolve(),
+        hasFullAccess ? refreshAssignments(caseId) : Promise.resolve(),
       ]);
     } catch (error) {
       setDetailError(safeErrorMessage(error, "دریافت جزئیات پرونده ناموفق بود."));
@@ -1792,9 +2239,7 @@ function App() {
           </div>
           <div className="topbar-center">
             <div className="topbar-system-title">سامانه مدیریت امور کارشناسی</div>
-            <time className="topbar-clock" dateTime={headerNow.toISOString()} aria-label="تاریخ و ساعت تهران">
-              {formatHeaderDateTime(headerNow)}
-            </time>
+            <LiveTehranClock />
           </div>
           <div className="topbar-actions">
             <div className="topbar-user">
@@ -1843,13 +2288,30 @@ function App() {
                   <div className="metric-value">{isLoadingCases ? "…" : openCases}</div>
                   <div className="metric-note">شامل پرونده‌های باز و در حال رسیدگی</div>
                 </article>
-                <article className="metric-card metric-tone-indigo">
+                <article
+                  className="metric-card metric-tone-indigo cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActive("employers")}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setActive("employers");
+                    }
+                  }}
+                >
                   <div className="metric-card-top">
-                    <div className="metric-label">نقش‌های حساب کاربری</div>
-                    <div className="metric-icon" aria-hidden="true"><NavModuleIcon id="users" /></div>
+                    <div className="metric-label">کارفرمایان ثبت‌شده</div>
+                    <div className="metric-icon" aria-hidden="true"><NavModuleIcon id="employers" /></div>
                   </div>
-                  <div className="metric-value">{user.roles.length}</div>
-                  <div className="metric-note">بر اساس مجوزهای ثبت‌شده در سامانه</div>
+                  <div className="metric-value">
+                    {isLoadingEmployerSummary && !employerSummary ? "…" : (employerSummary?.count ?? 0)}
+                  </div>
+                  <div className="metric-note">
+                    {employerSummary
+                      ? `شامل ${employerSummary.wageVersions} نسخه جدول مزد ثبت‌شده`
+                      : "مشاهده بانک کارفرمایان و جداول مزد"}
+                  </div>
                 </article>
                 <article className="metric-card metric-tone-slate">
                   <div className="metric-card-top">
@@ -1899,12 +2361,12 @@ function App() {
                     <div><span>وضعیت</span><strong>{statusLabels[selectedCase.status] ?? selectedCase.status}</strong></div>
                     <div className="detail-wide"><span>موضوع</span><strong>{selectedCase.case_subject || "—"}</strong></div>
                   </div>
-                  {isAdmin && (
+                  {hasFullAccess && (
                     <section className="assignment-section" aria-labelledby="assignments-title">
                       <div className="card-heading">
                         <div>
                           <h2 id="assignments-title">تخصیص کارشناسان پرونده</h2>
-                          <p>مدیریت کارشناس مسئول، همکار و بازبین؛ فقط مدیر سامانه می‌تواند تخصیص را تغییر دهد.</p>
+                          <p>مدیریت کارشناس مسئول، همکار و بازبین برای این پرونده</p>
                         </div>
                       </div>
                       {assignmentFeedback && <div className="form-success" role="status">{assignmentFeedback}</div>}
@@ -2280,19 +2742,21 @@ function App() {
           )}
 
           {(active === "employers" || active === "employerNew") && (
-            <EmployersPanel
-              isAdmin={isAdmin}
-              view={active === "employerNew" ? "create" : selectedEmployerId ? "detail" : "list"}
-              selectedEmployerId={selectedEmployerId}
-              onOpenEmployer={(employerId) => {
-                setSelectedEmployerId(employerId);
-                setActive("employers");
-              }}
-              onBack={() => {
-                setSelectedEmployerId(null);
-                setActive("employers");
-              }}
-            />
+            <Suspense fallback={<section className="content-card"><div className="inline-loading">در حال بارگذاری بخش کارفرمایان...</div></section>}>
+              <EmployersPanel
+                canManage={hasFullAccess}
+                view={active === "employerNew" ? "create" : selectedEmployerId ? "detail" : "list"}
+                selectedEmployerId={selectedEmployerId}
+                onOpenEmployer={(employerId) => {
+                  setSelectedEmployerId(employerId);
+                  setActive("employers");
+                }}
+                onBack={() => {
+                  setSelectedEmployerId(null);
+                  setActive("employers");
+                }}
+              />
+            </Suspense>
           )}
 
           {active === "users" && (

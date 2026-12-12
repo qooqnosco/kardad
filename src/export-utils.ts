@@ -2,7 +2,7 @@ export function sanitizeExcelCell(value: string | number | null | undefined): st
   if (value === null || value === undefined) return null;
   if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
   const text = String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
-  return /^[=+\-@]/.test(text) ? "'" + text : text;
+  return /^[=+\-@|]/.test(text) ? "'" + text : text;
 }
 
 export function sanitizeSheetName(value: string): string {

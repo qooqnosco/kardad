@@ -8,18 +8,26 @@ export function toPersianDigits(value: string | number): string {
   return String(value ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 }
 
+const tehranJalaliPartsFormatter = new Intl.DateTimeFormat('en-US-u-ca-persian', {
+  timeZone: 'Asia/Tehran',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+});
+
+function isJalaliLeapYear(year: number): boolean {
+  const epBase = year - (year >= 0 ? 474 : 473);
+  const epYear = 474 + (((epBase % 2820) + 2820) % 2820);
+  return (((epYear + 38) * 682) % 2816) < 682;
+}
+
 export function getCurrentJalaliParts(date: Date = new Date()): {
   year: number;
   month: number;
   day: number;
 } {
   try {
-    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian', {
-      timeZone: 'Asia/Tehran',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-    }).formatToParts(date);
+    const parts = tehranJalaliPartsFormatter.formatToParts(date);
     const year = Number(toEnglishDigits(parts.find((p) => p.type === 'year')?.value ?? '1404'));
     const month = Number(toEnglishDigits(parts.find((p) => p.type === 'month')?.value ?? '1'));
     const day = Number(toEnglishDigits(parts.find((p) => p.type === 'day')?.value ?? '1'));
@@ -39,13 +47,14 @@ export function jalaliToGregorianIso(value: string): string | null {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  const maxDay = month <= 6 ? 31 : month <= 11 ? 30 : (isJalaliLeapYear(year) ? 30 : 29);
   if (
     year < 1200 ||
     year > 1600 ||
     month < 1 ||
     month > 12 ||
     day < 1 ||
-    day > (month <= 6 ? 31 : 30)
+    day > maxDay
   ) {
     return null;
   }
