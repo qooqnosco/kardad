@@ -42,6 +42,39 @@ describe("wage classification engine — uploaded Excel reference snapshots", ()
     ]);
   });
 
+  it("uses the supplied workbook's historical job-wage values for every populated 1382–1386 cell", () => {
+    const expectedByYear: Record<number, readonly (number | null)[]> = {
+      1382: [
+        29610, 30045, 30480, 30915, 31350, 31930, 32510, 33090, 33815, 34540,
+        35410, 36280, 37150, 38310, 39470, 40630, 42080, null, null, null,
+      ],
+      1383: [
+        36698, 37133, 37568, 38003, 38438, 39018, 39598, 40178, 40903, 41628,
+        42498, 43368, 44238, 45398, 46558, 47718, 49168, null, null, null,
+      ],
+      1384: [
+        42028, 42463, 42898, 43333, 44768, 44348, 44928, 45508, 46233, 46958,
+        47828, 48698, 49568, 50728, 51888, 53048, 54498, 55948, 57688, 59428,
+      ],
+      1385: [
+        61231, 61711, 62191, 62671, 63151, 63791, 64431, 65071, 65871, 66671,
+        67631, 68591, 69551, 70831, 72111, 73391, 74991, 76591, 78511, 80431,
+      ],
+      1386: [
+        67354, 67882, 68410, 68938, 69466, 70170, 70874, 71578, 72458, 73338,
+        74391, 75450, 76506, 77914, 79322, 80730, 82490, 84250, 86362, 88474,
+      ],
+    };
+
+    for (const [yearText, wages] of Object.entries(expectedByYear)) {
+      const year = Number(yearText);
+      wages.forEach((expected, index) => {
+        if (expected === null) return;
+        expect(getJobWage(index + 1, year, OFFICIAL_CIRCULARS_1375_1404)).toBe(expected);
+      });
+    }
+  });
+
   it("matches the Group 1 cumulative-seniority row across all ten service years in Sheet3", () => {
     const expected = [
       70000, 134400, 192360, 239017, 277430,

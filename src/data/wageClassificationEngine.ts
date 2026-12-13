@@ -42,6 +42,41 @@ export const POINT_UNIT_VECTOR: readonly number[] = [
 ];
 
 /**
+ * Snapshot of the entered daily job wages in the supplied 20-group workbook,
+ * Sheet1 columns C/E/G/I/K (years 1382–1386).
+ *
+ * null means the source cell was blank or a dash. It is intentionally not
+ * converted to zero and falls back to the existing reconstruction path.
+ * These are source-reference values, not a claim of independent legal
+ * verification. When a user has supplied custom circular overrides, this
+ * snapshot is bypassed so custom calculations remain effective.
+ */
+export const REFERENCE_HISTORICAL_JOB_WAGES_1382_1386: Readonly<
+  Record<number, readonly (number | null)[]>
+> = {
+  1382: [
+    29610, 30045, 30480, 30915, 31350, 31930, 32510, 33090, 33815, 34540,
+    35410, 36280, 37150, 38310, 39470, 40630, 42080, null, null, null,
+  ],
+  1383: [
+    36698, 37133, 37568, 38003, 38438, 39018, 39598, 40178, 40903, 41628,
+    42498, 43368, 44238, 45398, 46558, 47718, 49168, null, null, null,
+  ],
+  1384: [
+    42028, 42463, 42898, 43333, 44768, 44348, 44928, 45508, 46233, 46958,
+    47828, 48698, 49568, 50728, 51888, 53048, 54498, 55948, 57688, 59428,
+  ],
+  1385: [
+    61231, 61711, 62191, 62671, 63151, 63791, 64431, 65071, 65871, 66671,
+    67631, 68591, 69551, 70831, 72111, 73391, 74991, 76591, 78511, 80431,
+  ],
+  1386: [
+    67354, 67882, 68410, 68938, 69466, 70170, 70874, 71578, 72458, 73338,
+    74391, 75450, 76506, 77914, 79322, 80730, 82490, 84250, 86362, 88474,
+  ],
+};
+
+/**
  * ارقام رسمی و اصلاح‌شده بخشنامه‌های سالانه شورای عالی کار (۱۳۷۵ تا ۱۴۰۴)
  */
 export const OFFICIAL_CIRCULARS_1375_1404: readonly CircularYear[] = [
@@ -192,7 +227,8 @@ export function getBaseSeniority(
  * محاسبه مزد شغل روزانه گروه g در سال y (به ریال)
  * - برای ۱۴۰۴: مقدار دقیق تاییدشده جدول رسمی
  * - برای سال‌های بعد از ۱۴۰۴: فرافکنی مستقیم JobWage(g,y) = JobWage(g,y-1)*(1+pct_y) + fixed_y
- * - برای سال‌های قبل از ۱۴۰۴: بازسازی دقیق معکوس از ۱۴۰۴ همراه با اعمال کف‌های قانونی گروه ۱
+ * - سال‌های ۱۳۸۲ تا ۱۳۸۶: داده مرجع ثبت‌شده در جدول مزد ۲۰گانه (برای سلول‌های دارای مقدار)
+ * - سایر سال‌های پیش از ۱۴۰۴: بازسازی معکوس از ۱۴۰۴ همراه با اعمال کف‌های قانونی گروه ۱
  * - پشتیبانی کامل از جدول مزد اختصاصی کارگاه (ماده ۱۰)
  */
 export function getJobWage(
@@ -221,6 +257,17 @@ export function getJobWage(
     if (customTable.groupWages && typeof customTable.groupWages[clampedGroup] === "number" && customTable.groupWages[clampedGroup] > 0) {
       return customTable.groupWages[clampedGroup];
     }
+  }
+
+  // Prefer entered historical reference values where the source workbook has them.
+  // Any custom circular override disables this snapshot for predictable recalculation.
+  const hasCircularOverrides = circulars.some(
+    (item) => item.isCustom === true || item.isOfficialOverride === true,
+  );
+  const referenceRow = REFERENCE_HISTORICAL_JOB_WAGES_1382_1386[year];
+  const referenceWage = referenceRow?.[clampedGroup - 1];
+  if (!hasCircularOverrides && typeof referenceWage === "number") {
+    return referenceWage;
   }
 
   const byYear = buildCircularMap(circulars);
