@@ -199,6 +199,29 @@ describe("wage classification engine — uploaded Excel reference snapshots", ()
     expect(actual).toEqual(expected);
   });
 
+  it("uses the workbook's Group 1 wage anchor in 1396, which is hidden by the 1397 minimum-wage reset", () => {
+    expect(getJobWage(1, 1396, OFFICIAL_CIRCULARS_1375_1404)).toBeCloseTo(309976.64, 8);
+    expect(getJobWage(1, 1396, OFFICIAL_CIRCULARS_1375_1404, {
+      roundEachYear: true,
+    })).toBe(309977);
+  });
+
+  it("keeps the 1399 H1 and H2 base-wage totals equal for all 20 groups", () => {
+    const year1399 = OFFICIAL_CIRCULARS_1375_1404.find((item) => item.year === 1399);
+    expect(year1399).toBeDefined();
+
+    for (let group = 1; group <= 20; group += 1) {
+      const wageH1 = getJobWage(group, 1399, OFFICIAL_CIRCULARS_1375_1404, {
+        is1399H1: true,
+      });
+      const wageH2 = getJobWage(group, 1399, OFFICIAL_CIRCULARS_1375_1404);
+      const senH1 = getBaseSeniority(group, year1399!, true);
+      const senH2 = getBaseSeniority(group, year1399!, false);
+
+      expect(wageH1 + senH1).toBeCloseTo(wageH2 + senH2, 6);
+    }
+  });
+
   it("uses the 1.054 multiplier recorded for 1381 in the retroactive-difference workbook", () => {
     const year1381 = OFFICIAL_CIRCULARS_1375_1404.find((item) => item.year === 1381);
     expect(year1381?.pct).toBe(0.054);

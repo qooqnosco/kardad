@@ -163,6 +163,17 @@ export const G1_STATUTORY_FLOORS: Record<number, number> = {
 };
 
 /**
+ * Historical Group 1 job-wage value that cannot be recovered by reverse
+ * calculation from 1404 because the 1397 statutory minimum-wage floor resets
+ * the value during the backward pass. The 1396 amount is copied from the
+ * supplied workbook's 1396 Job Wage column and is consistent with the forward
+ * calculation from its 1395 value: 270722 * 1.12 + 6768 = 309976.64.
+ */
+export const REFERENCE_G1_HISTORICAL_JOB_WAGES: Readonly<Record<number, number>> = {
+  1396: 309976.64,
+};
+
+/**
  * تشخیص دقیق سال کبیسه شمسی (تقویم جلالی)
  * برای سال‌های ۱۳۷۵، ۱۳۷۹، ۱۳۸۳، ۱۳۸۷، ۱۳۹۱، ۱۳۹۵، ۱۳۹۹، ۱۴۰۳، ۱۴۰۸ مقدار true برمی‌گرداند.
  */
@@ -267,7 +278,14 @@ export function getJobWage(
   const referenceRow = REFERENCE_HISTORICAL_JOB_WAGES_1382_1386[year];
   const referenceWage = referenceRow?.[clampedGroup - 1];
   if (!hasCircularOverrides && typeof referenceWage === "number") {
-    return referenceWage;
+    return roundEachYear ? Math.round(referenceWage) : referenceWage;
+  }
+
+  const referenceG1Wage = clampedGroup === 1
+    ? REFERENCE_G1_HISTORICAL_JOB_WAGES[year]
+    : undefined;
+  if (!hasCircularOverrides && typeof referenceG1Wage === "number") {
+    return roundEachYear ? Math.round(referenceG1Wage) : referenceG1Wage;
   }
 
   const byYear = buildCircularMap(circulars);
