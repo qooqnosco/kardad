@@ -210,6 +210,15 @@ async function decryptPasswordVerifier(
   }
 }
 
+export async function canDecryptPasswordHash(
+  userId: string,
+  stored: string | null,
+  pepper: string,
+): Promise<boolean> {
+  if (!isValidAuthPepper(pepper) || !stored) return false;
+  return (await decryptPasswordVerifier(userId, stored, pepper)) !== null;
+}
+
 async function createProofBytes(
   verifier: Uint8Array,
   identifier: string,

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   downloadPagesAsPdf,
@@ -27,6 +27,7 @@ interface ExportReportButtonProps<Row> {
   multiplier?: string | null;
   maxRowsPerPage?: number;
   largeCenteredTable?: boolean;
+  headerFirstPageOnly?: boolean;
   buttonLabel?: string;
   iconOnly?: boolean;
   iconType?: "download" | "printer";
@@ -69,6 +70,7 @@ function ExportReportModal<Row>({
   multiplier = null,
   maxRowsPerPage,
   largeCenteredTable = false,
+  headerFirstPageOnly = false,
 }: ExportReportModalProps<Row>) {
   const [selectedKeys, setSelectedKeys] = useState<string[]>(() => columns.map((column) => column.key));
   const [isCreatingExcel, setIsCreatingExcel] = useState(false);
@@ -78,9 +80,11 @@ function ExportReportModal<Row>({
     typeof document !== "undefined" ? getPrintPortal() : null,
   );
   const previewRef = useRef<HTMLDivElement>(null);
+  const probePageRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const generatedId = useId();
+  const [fontsReadyVersion, setFontsReadyVersion] = useState(0);
 
   useEffect(() => {
     setPortalContainer(getPrintPortal());
@@ -91,7 +95,12 @@ function ExportReportModal<Row>({
       if (event.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKeyDown);
+    let active = true;
+    void document.fonts?.ready.then(() => {
+      if (active) setFontsReadyVersion((v) => v + 1);
+    });
     return () => {
+      active = false;
       document.removeEventListener("keydown", onKeyDown);
       document.body.classList.remove("print-portal-active");
       document.body.style.overflow = previousOverflow;
@@ -106,15 +115,139 @@ function ExportReportModal<Row>({
     () => visibleColumns.reduce((sum, item) => sum + (item.width || 18), 0) || 1,
     [visibleColumns],
   );
-  const pageRows = useMemo(
+  const estimatedPageRows = useMemo(
     () => paginateReportRows(rows, visibleColumns, "portrait", "A4", {
       maxRowsPerPage,
-      fontSize: largeCenteredTable ? 14 : 10,
+      fontSize: largeCenteredTable ? 13 : 10,
+      hasHeaderMetrics: Boolean(headerMetrics && headerMetrics.length > 0),
+      hasSubtitle: Boolean(headerDate || headerSubtitle),
+      largeCenteredTable,
+      headerFirstPageOnly,
     }),
-    [rows, visibleColumns, maxRowsPerPage, largeCenteredTable],
+    [rows, visibleColumns, maxRowsPerPage, largeCenteredTable, headerMetrics, headerDate, headerSubtitle, headerFirstPageOnly],
   );
   const pageWidth = 794;
   const pageHeight = 1123;
+
+  const metricsSignature = useMemo(
+    () => (headerMetrics || []).map((m) => `${m.label}:${m.value}`).join("|"),
+    [headerMetrics],
+  );
+  const layoutSignature = useMemo(
+    () =>
+      [
+        fontsReadyVersion,
+        rows.length,
+        visibleColumns.map((c) => `${c.key}:${c.width ?? ""}`).join(","),
+        maxRowsPerPage ?? "",
+        largeCenteredTable ? "1" : "0",
+        headerFirstPageOnly ? "1" : "0",
+        title,
+        companyName,
+        headerSubtitle ?? "",
+        headerDate ?? "",
+        metricsSignature,
+        multiplier ?? "",
+      ].join("::"),
+    [
+      fontsReadyVersion,
+      rows.length,
+      visibleColumns,
+      maxRowsPerPage,
+      largeCenteredTable,
+      headerFirstPageOnly,
+      title,
+      companyName,
+      headerSubtitle,
+      headerDate,
+      metricsSignature,
+      multiplier,
+    ],
+  );
+
+  const [measuredState, setMeasuredState] = useState<{
+    signature: string;
+    rowsRef: readonly Row[];
+    pageSlices: Array<[number, number]>;
+  } | null>(null);
+
+  const needsMeasurement =
+    isOpen &&
+    visibleColumns.length > 0 &&
+    rows.length > 0 &&
+    (measuredState?.signature !== layoutSignature || measuredState?.rowsRef !== rows);
+
+  useLayoutEffect(() => {
+    if (!needsMeasurement) return;
+    const probePage = probePageRef.current;
+    if (!probePage) return;
+
+    const headerEl = probePage.querySelector<HTMLElement>(".report-page-header");
+    const footerEl = probePage.querySelector<HTMLElement>(".report-page-footer");
+    const theadEl = probePage.querySelector<HTMLElement>("thead");
+    const bodyRows = Array.from(probePage.querySelectorAll<HTMLTableRowElement>("tbody > tr"));
+    if (!headerEl || !footerEl || !theadEl || bodyRows.length !== rows.length) return;
+
+    const styles = window.getComputedStyle(probePage);
+    const padTop = Number.parseFloat(styles.paddingTop) || 42;
+    const padBottom = Number.parseFloat(styles.paddingBottom) || 38;
+    const gapPx = Number.parseFloat(styles.rowGap) || (largeCenteredTable ? 10 : 12);
+
+    const headerHeight = headerEl.getBoundingClientRect().height;
+    const footerHeight = footerEl.getBoundingClientRect().height;
+    const theadHeight = theadEl.getBoundingClientRect().height;
+
+    // Leave a crisp breathing gap between the last row's bottom border and the footer divider line.
+    const bottomBreathingPx = largeCenteredTable ? 12 : 16;
+    const firstPageAvailableHeight = Math.max(
+      120,
+      pageHeight - padTop - padBottom - headerHeight - footerHeight - theadHeight - gapPx * 2 - bottomBreathingPx,
+    );
+    const continuationPageAvailableHeight = headerFirstPageOnly
+      ? Math.max(
+        120,
+        pageHeight - padTop - padBottom - footerHeight - theadHeight - gapPx - bottomBreathingPx,
+      )
+      : firstPageAvailableHeight;
+
+    const rowCap =
+      maxRowsPerPage && Number.isFinite(maxRowsPerPage)
+        ? Math.max(1, Math.floor(maxRowsPerPage))
+        : Number.POSITIVE_INFINITY;
+
+    const slices: Array<[number, number]> = [];
+    let startIdx = 0;
+    let usedHeight = 0;
+
+    for (let i = 0; i < bodyRows.length; i += 1) {
+      const rowHeight = Math.ceil(bodyRows[i].getBoundingClientRect().height);
+      const countOnPage = i - startIdx;
+      const activeAvailableHeight = slices.length === 0 ? firstPageAvailableHeight : continuationPageAvailableHeight;
+      if (countOnPage > 0 && (countOnPage >= rowCap || usedHeight + rowHeight > activeAvailableHeight)) {
+        slices.push([startIdx, i]);
+        startIdx = i;
+        usedHeight = 0;
+      }
+      usedHeight += rowHeight;
+    }
+    if (startIdx < bodyRows.length) {
+      slices.push([startIdx, bodyRows.length]);
+    }
+
+    setMeasuredState({ signature: layoutSignature, rowsRef: rows, pageSlices: slices });
+  }, [needsMeasurement, layoutSignature, rows, maxRowsPerPage, largeCenteredTable, headerFirstPageOnly, pageHeight]);
+
+  const pageRows = useMemo(() => {
+    if (
+      measuredState &&
+      measuredState.signature === layoutSignature &&
+      measuredState.rowsRef === rows &&
+      measuredState.pageSlices.length > 0
+    ) {
+      return measuredState.pageSlices.map(([start, end]) => rows.slice(start, end));
+    }
+    return estimatedPageRows;
+  }, [measuredState, layoutSignature, rows, estimatedPageRows]);
 
   function toggleColumn(key: string) {
     setSelectedKeys((current) =>
@@ -180,52 +313,56 @@ function ExportReportModal<Row>({
       style={{ width: pageWidth + "px", height: pageHeight + "px" }}
       dir="rtl"
     >
-      <header className="report-page-header">
-        <strong>{companyName}</strong>
-        <h1>{title}</h1>
-        {headerDate
-          ? <p className="report-page-subtitle report-page-subtitle-centered">{headerDate}</p>
-          : headerSubtitle && <p className="report-page-subtitle">{headerSubtitle}</p>}
-        {headerMetrics && headerMetrics.length > 0 ? (
-          <div className="report-page-metrics">
-            {headerMetrics.map((metric) => (
-              <div className="report-page-metric" key={metric.label}>
-                <span>{metric.label}</span>
-                <strong>{metric.value}</strong>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="report-page-meta">
-            <span>ضریب: {multiplier?.trim() || "—"}</span>
-          </div>
-        )}
-      </header>
-
-      {visibleColumns.length > 0 ? (
-        <table className={largeCenteredTable ? "report-page-table report-page-table-large-centered" : "report-page-table"}>
-          <colgroup>
-            {visibleColumns.map((column) => (
-              <col key={column.key} style={{ width: ((column.width || 18) / totalColumnWidth * 100) + "%" }} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr>{visibleColumns.map((column) => <th key={column.key}>{column.label}</th>)}</tr>
-          </thead>
-          <tbody>
-            {page.map((row, rowIndex) => (
-              <tr key={"row-" + pageIndex + "-" + rowIndex}>
-                {visibleColumns.map((column) => <td key={column.key}>{cellText(column.value(row))}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="report-no-columns">برای تهیه خروجی، دست‌کم یک ستون را انتخاب کنید.</p>
+      {(!headerFirstPageOnly || pageIndex === 0) && (
+        <header className="report-page-header">
+          <strong>{companyName}</strong>
+          <h1>{title}</h1>
+          {headerDate
+            ? <p className="report-page-subtitle report-page-subtitle-centered">{headerDate}</p>
+            : headerSubtitle && <p className="report-page-subtitle">{headerSubtitle}</p>}
+          {headerMetrics && headerMetrics.length > 0 ? (
+            <div className="report-page-metrics">
+              {headerMetrics.map((metric) => (
+                <div className="report-page-metric" key={metric.label}>
+                  <span>{metric.label}</span>
+                  <strong>{metric.value}</strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="report-page-meta">
+              <span>ضریب: {multiplier?.trim() || "—"}</span>
+            </div>
+          )}
+        </header>
       )}
 
+      <div className="report-page-body">
+        {visibleColumns.length > 0 ? (
+          <table className={largeCenteredTable ? "report-page-table report-page-table-large-centered" : "report-page-table"}>
+            <colgroup>
+              {visibleColumns.map((column) => (
+                <col key={column.key} style={{ width: ((column.width || 18) / totalColumnWidth * 100) + "%" }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>{visibleColumns.map((column) => <th key={column.key}>{column.label}</th>)}</tr>
+            </thead>
+            <tbody>
+              {page.map((row, rowIndex) => (
+                <tr key={"row-" + pageIndex + "-" + rowIndex}>
+                  {visibleColumns.map((column) => <td key={column.key}>{cellText(column.value(row))}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="report-no-columns">برای تهیه خروجی، دست‌کم یک ستون را انتخاب کنید.</p>
+        )}
+      </div>
+
       <footer className="report-page-footer">
-        <span>{title}</span>
+        <span>{companyName} · {title}</span>
         <span>صفحه {faNumberFormatter.format(pageIndex + 1)} از {faNumberFormatter.format(pageRows.length)}</span>
       </footer>
     </article>
@@ -298,9 +435,76 @@ function ExportReportModal<Row>({
     </div>
   );
 
+  const measurementProbe = needsMeasurement ? (
+    <div
+      aria-hidden="true"
+      style={{
+        position: "fixed",
+        left: "-10000px",
+        top: 0,
+        visibility: "hidden",
+        pointerEvents: "none",
+        zIndex: -1,
+      }}
+    >
+      <article
+        ref={probePageRef}
+        className={largeCenteredTable ? "report-print-page report-print-page-large-centered" : "report-print-page"}
+        style={{ width: pageWidth + "px", height: "auto", overflow: "visible" }}
+        dir="rtl"
+      >
+        <header className="report-page-header">
+          <strong>{companyName}</strong>
+          <h1>{title}</h1>
+          {headerDate
+            ? <p className="report-page-subtitle report-page-subtitle-centered">{headerDate}</p>
+            : headerSubtitle && <p className="report-page-subtitle">{headerSubtitle}</p>}
+          {headerMetrics && headerMetrics.length > 0 ? (
+            <div className="report-page-metrics">
+              {headerMetrics.map((metric) => (
+                <div className="report-page-metric" key={metric.label}>
+                  <span>{metric.label}</span>
+                  <strong>{metric.value}</strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="report-page-meta">
+              <span>ضریب: {multiplier?.trim() || "—"}</span>
+            </div>
+          )}
+        </header>
+        <div className="report-page-body" style={{ overflow: "visible" }}>
+          <table className={largeCenteredTable ? "report-page-table report-page-table-large-centered" : "report-page-table"}>
+            <colgroup>
+              {visibleColumns.map((column) => (
+                <col key={column.key} style={{ width: ((column.width || 18) / totalColumnWidth * 100) + "%" }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>{visibleColumns.map((column) => <th key={column.key}>{column.label}</th>)}</tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rowIndex) => (
+                <tr key={"probe-row-" + rowIndex}>
+                  {visibleColumns.map((column) => <td key={column.key}>{cellText(column.value(row))}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <footer className="report-page-footer">
+          <span>{companyName} · {title}</span>
+          <span>صفحه ۱ از ۱</span>
+        </footer>
+      </article>
+    </div>
+  ) : null;
+
   return (
     <>
       {typeof document !== "undefined" && createPortal(modalMarkup, document.body)}
+      {typeof document !== "undefined" && measurementProbe && createPortal(measurementProbe, document.body)}
       {portalContainer && createPortal(paperPages, portalContainer)}
     </>
   );

@@ -78,8 +78,11 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
       ...(largeCenteredTable ? { scale: 95 } : {}),
       horizontalCentered: true,
       margins: largeCenteredTable
-        ? { left: 0.22, right: 0.22, top: 0.3, bottom: 0.3, header: 0.12, footer: 0.12 }
-        : { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+        ? { left: 0.35, right: 0.35, top: 0.45, bottom: 0.65, header: 0.2, footer: 0.3 }
+        : { left: 0.4, right: 0.4, top: 0.55, bottom: 0.75, header: 0.25, footer: 0.35 },
+    },
+    headerFooter: {
+      oddFooter: `&R${companyName} - ${title}&Lصفحه &P از &N`,
     },
   });
 
@@ -190,12 +193,25 @@ export async function exportTableToExcel(payload: ExcelTableExportPayload): Prom
   });
 
   payload.rows.forEach((values) => {
-    const row = worksheet.addRow(payload.headers.map((_, index) => sanitizeExcelCell(values[index])));
-    row.height = largeCenteredTable ? 30 : 25;
+    const rowValues = payload.headers.map((_, index) => sanitizeExcelCell(values[index]));
+    const row = worksheet.addRow(rowValues);
+    let maxWrappedLines = 1;
+    rowValues.forEach((cellVal, index) => {
+      const colWidth = Math.max(8, Math.min(60, payload.columnWidths?.[index] || 18));
+      const text = cellVal === null || cellVal === undefined ? "" : String(cellVal);
+      const charsPerLine = Math.max(6, Math.floor(colWidth * 0.85));
+      const lines = text
+        .split(/\r?\n/)
+        .reduce((sum, part) => sum + Math.max(1, Math.ceil(Math.max(1, part.length) / charsPerLine)), 0);
+      if (lines > maxWrappedLines) maxWrappedLines = lines;
+    });
+    row.height = largeCenteredTable
+      ? Math.max(30, 12 + maxWrappedLines * 20)
+      : Math.max(25, 10 + maxWrappedLines * 16);
     row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
       cell.font = {
         name: "Vazirmatn",
-        size: largeCenteredTable ? 15 : 10,
+        size: largeCenteredTable ? 14 : 10,
         bold: largeCenteredTable || columnNumber === 1,
         color: { argb: "FF0F172A" },
       };
@@ -345,26 +361,29 @@ html, body {
   font-family: "Vazirmatn", Tahoma, sans-serif;
 }
 .report-print-page {
-  display: flex; flex-direction: column; flex: 0 0 auto; gap: 14px; overflow: hidden; box-sizing: border-box;
-  margin: 0; padding: 48px; background: #ffffff; color: #0f172a; direction: rtl;
+  display: flex; flex-direction: column; flex: 0 0 auto; gap: 12px; overflow: hidden; box-sizing: border-box;
+  margin: 0; padding: 42px 40px 38px; background: #ffffff; color: #0f172a; direction: rtl;
   font-family: "Vazirmatn", Tahoma, sans-serif; font-size: 12px;
   box-shadow: none; border-radius: 0;
 }
-.report-page-header { flex: 0 0 auto; padding-bottom: 13px; border-bottom: 2px solid #24384c; }
+.report-print-page-large-centered { gap: 10px; padding: 38px 40px 36px; }
+.report-page-header { flex: 0 0 auto; padding-bottom: 12px; border-bottom: 2px solid #24384c; }
 .report-page-header > strong {
-  display: block; margin-bottom: 6px; color: #173a56; font-size: 26px; font-weight: 900;
-  line-height: 1.7; text-align: center;
+  display: block; margin-bottom: 5px; color: #173a56; font-size: 24px; font-weight: 900;
+  line-height: 1.55; text-align: center;
 }
-.report-page-header h1 { margin: 0 0 9px; color: #152b40; font-size: 17px; font-weight: 900; text-align: center; }
-.report-page-subtitle { margin: -3px 0 9px; color: #405b72; font-size: 12px; font-weight: 800; }
+.report-print-page-large-centered .report-page-header > strong { font-size: 21px; line-height: 1.45; margin-bottom: 4px; }
+.report-page-header h1 { margin: 0 0 8px; color: #152b40; font-size: 16px; font-weight: 900; text-align: center; }
+.report-print-page-large-centered .report-page-header h1 { font-size: 15px; margin-bottom: 5px; }
+.report-page-subtitle { margin: -2px 0 8px; color: #405b72; font-size: 11px; font-weight: 700; text-align: center; line-height: 1.6; }
 .report-page-subtitle-centered { text-align: center; }
 .report-page-metrics {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 10px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 9px; margin-top: 8px;
   direction: rtl; text-align: center;
 }
 .report-page-metric {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0;
-  padding: 9px 11px; border: 1px solid #d8e3eb; border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0;
+  padding: 8px 10px; border: 1px solid #d8e3eb; border-radius: 8px;
   background: linear-gradient(180deg, #f7fafc, #eef4f8);
   direction: rtl; text-align: center;
 }
@@ -372,26 +391,30 @@ html, body {
 .report-page-metric strong {
   display: block; width: 100%; text-align: center; unicode-bidi: plaintext;
 }
-.report-page-metric span { color: #62798d; font-size: 10px; font-weight: 800; }
-.report-page-metric strong { color: #1b3d59; font-size: 14px; font-weight: 900; overflow-wrap: anywhere; }
+.report-page-metric span { color: #62798d; font-size: 9.5px; font-weight: 800; }
+.report-page-metric strong { color: #1b3d59; font-size: 13px; font-weight: 900; overflow-wrap: anywhere; }
 .report-page-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; color: #627387; font-size: 10px; }
-.report-page-table { width: 100%; border-collapse: collapse; table-layout: auto; color: #172638; font-size: 10px; }
+.report-page-body {
+  flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding-bottom: 6px;
+}
+.report-page-table { width: 100%; border-collapse: collapse; table-layout: fixed; color: #172638; font-size: 10px; }
 .report-page-table th, .report-page-table td {
-  padding: 9px 8px; border: 1px solid #cbd5df; text-align: right; vertical-align: middle;
-  line-height: 1.7; overflow-wrap: anywhere; word-break: normal;
+  padding: 7px 8px; border: 1px solid #cbd5df; text-align: right; vertical-align: middle;
+  line-height: 1.65; overflow-wrap: anywhere; word-break: normal;
 }
 .report-page-table th { background: #edf2f6; color: #1c354d; font-weight: 900; text-align: center; }
 .report-page-table tbody tr:nth-child(even) { background: #f8fafc; }
-.report-page-table-large-centered { font-size: 14px; }
+.report-page-table-large-centered { font-size: 13px; }
 .report-page-table-large-centered th {
-  padding: 8px 5px; font-size: 13px; font-weight: 900; text-align: center;
+  padding: 7px 5px; font-size: 12.5px; font-weight: 900; text-align: center; line-height: 1.45;
 }
 .report-page-table-large-centered td {
-  padding: 7px 5px; font-size: 14px; font-weight: 900; text-align: center; line-height: 1.55;
+  padding: 6px 5px; font-size: 13px; font-weight: 900; text-align: center; line-height: 1.45;
 }
 .report-page-footer {
-  display: flex; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 9px;
-  border-top: 1px solid #dce4eb; color: #718295; font-size: 9px;
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: auto; padding-top: 10px; border-top: 1px solid #cbd5e1;
+  color: #64748b; font-size: 9.5px; font-weight: 600;
 }
 .report-no-columns { color: #8493a2; text-align: center; }
 `;

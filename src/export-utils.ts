@@ -32,9 +32,13 @@ export interface ReportValueColumn<Row> {
 export interface ReportPaginationOptions {
   maxRowsPerPage?: number;
   fontSize?: number;
+  hasHeaderMetrics?: boolean;
+  hasSubtitle?: boolean;
+  largeCenteredTable?: boolean;
+  headerFirstPageOnly?: boolean;
 }
 
-/** Estimates wrapped row heights, obeys optional row caps, and keeps complete rows together. */
+/** Estimates wrapped row heights, obeys optional row caps, and keeps complete rows + footer margins intact. */
 export function paginateReportRows<Row>(
   rows: readonly Row[],
   columns: readonly ReportValueColumn<Row>[],
@@ -44,26 +48,63 @@ export function paginateReportRows<Row>(
 ): Row[][] {
   if (rows.length === 0) return [[]];
   const isA5 = paperSize === "A5";
+  const isLargeCentered = options.largeCenteredTable === true;
   const maxRowsPerPage = options.maxRowsPerPage && Number.isFinite(options.maxRowsPerPage)
     ? Math.max(1, Math.floor(options.maxRowsPerPage))
     : Number.POSITIVE_INFINITY;
   const fontSize = Number.isFinite(options.fontSize)
     ? Math.max(8, Math.min(24, options.fontSize as number))
-    : 10;
+    : (isLargeCentered ? 13 : 10);
   if (columns.length === 0) {
     const defaultRowsPerPage = isA5
       ? (orientation === "portrait" ? 10 : 8)
-      : (orientation === "portrait" ? 18 : 14);
+      : (orientation === "portrait" ? 16 : 12);
     return paginateRows(rows, Math.min(defaultRowsPerPage, maxRowsPerPage));
   }
 
-  const pageTableHeight = isA5
-    ? (orientation === "portrait" ? 510 : 300)
-    : (orientation === "portrait" ? 790 : 520);
+  // Reserve outer margins (top/bottom padding), header block, table header, footer, and clean breathing room.
+  const pageHeight = isA5
+    ? (orientation === "portrait" ? 794 : 559)
+    : (orientation === "portrait" ? 1123 : 794);
+  const verticalOuterPadding = isA5 ? 60 : 84;
+  const baseHeaderReserve = isLargeCentered ? 104 : 118;
+  const subtitleReserve = options.hasSubtitle ? (isLargeCentered ? 22 : 30) : 0;
+  const metricsReserve = options.hasHeaderMetrics ? (isLargeCentered ? 54 : 60) : 0;
+  const totalHeaderReserve = baseHeaderReserve + subtitleReserve + metricsReserve;
+  const tableHeaderReserve = isLargeCentered ? 34 : 38;
+  // Includes flex gaps (24px), footer height (~28px), and clean bottom breathing room (~18px).
+  const footerAndWhitespaceReserve = isA5 ? 58 : 70;
+  const safetyBuffer = isA5 ? 8 : 10;
+
+  const firstPageTableHeight = Math.max(
+    180,
+    pageHeight -
+      verticalOuterPadding -
+      totalHeaderReserve -
+      tableHeaderReserve -
+      footerAndWhitespaceReserve -
+      safetyBuffer,
+  );
+  const continuationPageTableHeight = options.headerFirstPageOnly
+    ? Math.max(
+      180,
+      pageHeight -
+        verticalOuterPadding -
+        tableHeaderReserve -
+        (footerAndWhitespaceReserve - 12) -
+        safetyBuffer,
+    )
+    : firstPageTableHeight;
+
   const totalColumnWidth = columns.reduce((sum, column) => sum + Math.max(8, column.width || 18), 0);
   const contentWidth = isA5
-    ? (orientation === "portrait" ? 455 : 690)
-    : (orientation === "portrait" ? 690 : 1018);
+    ? (orientation === "portrait" ? 495 : 730)
+    : (orientation === "portrait" ? 714 : 1043);
+  const cellHorizontalPadding = isLargeCentered ? 10 : 14;
+  const cellVerticalPadding = isLargeCentered ? 13 : 15;
+  const lineHeightFactor = isLargeCentered ? 1.48 : 1.62;
+  const charWidthFactor = isLargeCentered ? 0.56 : 0.54;
+
   const currentPages: Row[][] = [];
   let currentPage: Row[] = [];
   let usedHeight = 0;
@@ -72,22 +113,30 @@ export function paginateReportRows<Row>(
     let lineCount = 1;
     for (const column of columns) {
       const widthWeight = Math.max(8, column.width || 18);
-      const columnPixelWidth = contentWidth * widthWeight / totalColumnWidth;
-      const charactersPerLine = Math.max(6, Math.floor(columnPixelWidth / (fontSize * 0.52)));
+      const columnPixelWidth = (contentWidth * widthWeight) / totalColumnWidth;
+      const innerWidth = Math.max(24, columnPixelWidth - cellHorizontalPadding);
+      const charactersPerLine = Math.max(4, Math.floor(innerWidth / (fontSize * charWidthFactor)));
       const value = column.value(row);
       const text = value === null || value === undefined ? "" : String(value);
-      lineCount = Math.max(lineCount, Math.ceil(Math.max(1, text.length) / charactersPerLine));
+      const paragraphs = text.split(/\r?\n/);
+      let cellLines = 0;
+      for (const paragraph of paragraphs) {
+        cellLines += Math.max(1, Math.ceil(Math.max(1, paragraph.length) / charactersPerLine));
+      }
+      lineCount = Math.max(lineCount, cellLines);
     }
-    const rowHeight = 14 + lineCount * fontSize * 1.45;
+    const rowHeight = cellVerticalPadding + lineCount * fontSize * lineHeightFactor;
+    const activePageHeight = currentPages.length === 0 ? firstPageTableHeight : continuationPageTableHeight;
     if (currentPage.length > 0 && (
-      currentPage.length >= maxRowsPerPage || usedHeight + rowHeight > pageTableHeight
+      currentPage.length >= maxRowsPerPage || usedHeight + rowHeight > activePageHeight
     )) {
       currentPages.push(currentPage);
       currentPage = [];
       usedHeight = 0;
     }
     currentPage.push(row);
-    usedHeight += Math.min(rowHeight, pageTableHeight);
+    const currentLimit = currentPages.length === 0 ? firstPageTableHeight : continuationPageTableHeight;
+    usedHeight += Math.min(rowHeight, currentLimit);
   }
 
   if (currentPage.length > 0) currentPages.push(currentPage);

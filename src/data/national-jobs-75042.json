@@ -1,0 +1,3682 @@
+{
+  "metadata": {
+    "source": "دستورالعمل شماره ۷۵۰۴۲ مورخ ۱۳۸۵/۰۶/۲۱ وزارت کار و امور اجتماعی (موضوع بند ۳ تصویب‌نامه ۸۴۵۱۵/ت۳۴۶۱۳هـ)",
+    "total_jobs": 221,
+    "sectors_count": 6,
+    "legal_notes": [
+      "توضیح ۱: در صورتی که افرادی قبلاً در شغلی استخدام و فاقد شرایط احراز لازم هستند و یا در آینده برای شغلی که شرایط احراز آن را ندارند بنا به ضرورت استخدام شوند، نداشتن شرایط احراز مانع از تطبیق آنان با شغل مورد تصدی نیست.",
+      "توضیح ۲: تخصیص گروه بالاتر در محدوده طبقات هر شغل به کسانی که فاقد شرایط احراز باشند در صورت ضرورت بلامانع است."
+    ],
+    "qualification_logic": "دارا بودن تنها یکی از ترکیب‌های مدرک تحصیلی و سابقه کارِ درج‌شده برای احراز آن طبقه شغلی کافی است."
+  },
+  "sectors": [
+    {
+      "id": "general_services",
+      "name": "خدمات عمومی",
+      "count": 68
+    },
+    {
+      "id": "transportation",
+      "name": "امور حمل و نقل",
+      "count": 30
+    },
+    {
+      "id": "gardening_green_space",
+      "name": "باغبانی و فضای سبز",
+      "count": 9
+    },
+    {
+      "id": "catering_food",
+      "name": "طبخ و توزیع غذا",
+      "count": 20
+    },
+    {
+      "id": "building_maintenance_facilities",
+      "name": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "count": 28
+    },
+    {
+      "id": "municipal_services",
+      "name": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "count": 66
+    }
+  ],
+  "jobs": [
+    {
+      "id": 1,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 1,
+      "title": "کارگر خدمات عمومی - ۱",
+      "group": 1,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 2,
+      "title": "کارگر خدمات عمومی - ۲",
+      "group": 2,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 3,
+      "title": "کارگر خدمات عمومی - ۳",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 4,
+      "title": "کارگر خدمات عمومی - ۴",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 5,
+      "title": "کارگر ارشد خدمات عمومی",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 5
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 6,
+      "title": "سرکارگر خدمات",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 6
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 3
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 7,
+      "title": "آسانسورچی - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 8,
+      "title": "آسانسورچی - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 9,
+      "title": "آسانسورچی - ۳",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 10,
+      "title": "انباردار - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 11,
+      "title": "انباردار - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 12,
+      "title": "انباردار - ۳",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 13,
+      "title": "کمک انباردار",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 14,
+      "title": "کارگر انبار - ۱",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 15,
+      "title": "کارگر انبار - ۲",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 16,
+      "title": "کارگر انبار - ۳",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 17,
+      "title": "کارگر تخلیه و بارگیری - ۱",
+      "group": 2,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 18,
+      "title": "کارگر تخلیه و بارگیری - ۲",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 19,
+      "title": "کارگر تخلیه و بارگیری - ۳",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 20,
+      "title": "کارگر ساده بسته‌بندی - ۱",
+      "group": 2,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 21,
+      "title": "کارگر ساده بسته‌بندی - ۲",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 22,
+      "title": "کارگر ساده بسته‌بندی - ۳",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 23,
+      "title": "پیک موتوری - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 24,
+      "title": "پیک موتوری - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 25,
+      "title": "پیک موتوری - ۳",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 26,
+      "title": "نامه‌رسان - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 27,
+      "title": "نامه‌رسان - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 28,
+      "title": "نامه‌رسان - ۳",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 29,
+      "title": "تلفنچی - ۱ (غیر از اپراتور ۱۱۸)",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 30,
+      "title": "تلفنچی - ۲ (غیر از اپراتور ۱۱۸)",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 31,
+      "title": "تلفنچی - ۳ (غیر از اپراتور ۱۱۸)",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 32,
+      "title": "مسئول میهمانسرا - ۱",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 33,
+      "title": "مسئول میهمانسرا - ۲",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 34,
+      "title": "مسئول میهمانسرا - ۳",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 3
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "مقاطع بالاتر",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 35,
+      "title": "اطاقدار (مهماندار) - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 36,
+      "title": "اطاقدار (مهماندار) - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 37,
+      "title": "اطاقدار (مهماندار) - ۳",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 38,
+      "title": "رختشوی و اطوکش - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 39,
+      "title": "رختشوی و اطوکش - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 40,
+      "title": "رختشوی و اطوکش - ۳",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 41,
+      "title": "مسئول رختشویخانه و اطوکشی",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 4
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 42,
+      "title": "بلیط‌فروش - ۱ (غیر از شرکت واحد)",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 43,
+      "title": "بلیط‌فروش - ۲ (غیر از شرکت واحد)",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 44,
+      "title": "بلیط‌فروش - ۳ (غیر از شرکت واحد)",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 45,
+      "title": "مسئول فروشگاه تعاونی مصرف - ۱",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 46,
+      "title": "مسئول فروشگاه تعاونی مصرف - ۲",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 47,
+      "title": "مسئول فروشگاه تعاونی مصرف - ۳",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 4
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 48,
+      "title": "کارگر خدمات فروشگاه تعاونی مصرف - ۱",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 49,
+      "title": "کارگر خدمات فروشگاه تعاونی مصرف - ۲",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 50,
+      "title": "کارگر خدمات فروشگاه تعاونی مصرف - ۳",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 51,
+      "title": "فروشنده - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 52,
+      "title": "فروشنده - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 53,
+      "title": "فروشنده - ۳",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 54,
+      "title": "صندوقدار - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 55,
+      "title": "صندوقدار - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 56,
+      "title": "صندوقدار - ۳",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 57,
+      "title": "متصدی خوابگاه - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 58,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 58,
+      "title": "متصدی خوابگاه - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 59,
+      "title": "متصدی خوابگاه - ۳",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 60,
+      "title": "متصدی اطلاعات - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 61,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 61,
+      "title": "متصدی اطلاعات - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 62,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 62,
+      "title": "متصدی اطلاعات - ۳",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 63,
+      "title": "متصدی چاپ و تکثیر - ۱",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 64,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 64,
+      "title": "متصدی چاپ و تکثیر - ۲",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 65,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 65,
+      "title": "متصدی چاپ و تکثیر - ۳",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 66,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 66,
+      "title": "اپراتور رایانه - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 67,
+      "title": "اپراتور رایانه - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "sector_id": "general_services",
+      "sector": "خدمات عمومی",
+      "row": 68,
+      "title": "اپراتور رایانه - ۳",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 69,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 1,
+      "title": "مسئول امور حمل و نقل - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 70,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 2,
+      "title": "مسئول امور حمل و نقل - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 3,
+      "title": "مسئول امور حمل و نقل - ۳",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 72,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 4,
+      "title": "مکانیک عمومی - ۱",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 5,
+      "title": "مکانیک عمومی - ۲",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 4
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 74,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 6,
+      "title": "مکانیک عمومی - ۳",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 6
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 3
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 75,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 7,
+      "title": "کمک مکانیک عمومی",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 76,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 8,
+      "title": "استادکار مکانیک عمومی - ۱",
+      "group": 12,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 7
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 5
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 77,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 9,
+      "title": "استادکار مکانیک عمومی - ۲",
+      "group": 13,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 10
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 6
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 3
+        },
+        {
+          "education": "مقاطع بالاتر",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 78,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 10,
+      "title": "مکانیک خودروهای سنگین - ۱",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 79,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 11,
+      "title": "مکانیک خودروهای سنگین - ۲",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 5
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 80,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 12,
+      "title": "مکانیک خودروهای سنگین - ۳",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 7
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 5
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 81,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 13,
+      "title": "کمک مکانیک خودروهای سنگین",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 82,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 14,
+      "title": "باطریساز و برقکار خودرو - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 83,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 15,
+      "title": "باطریساز و برقکار خودرو - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 84,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 16,
+      "title": "باطریساز و برقکار خودرو - ۳",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 6
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 4
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 85,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 17,
+      "title": "سرویسکار و آپاراتی - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 86,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 18,
+      "title": "سرویسکار و آپاراتی - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 87,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 19,
+      "title": "راننده خودروهای سبک - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 88,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 20,
+      "title": "راننده خودروهای سبک - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 89,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 21,
+      "title": "راننده آمبولانس - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 90,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 22,
+      "title": "راننده آمبولانس - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 91,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 23,
+      "title": "راننده خودروهای نیمه‌سنگین",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 92,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 24,
+      "title": "راننده خودروهای سنگین - ۱",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 93,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 25,
+      "title": "راننده خودروهای سنگین - ۲",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 94,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 26,
+      "title": "راننده دامپر، تراکتور، لیفتراک - ۱",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 95,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 27,
+      "title": "راننده دامپر، تراکتور، لیفتراک - ۲",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 96,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 28,
+      "title": "کارگر پمپ سوختگیری - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 97,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 29,
+      "title": "کارگر پمپ سوختگیری - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 98,
+      "sector_id": "transportation",
+      "sector": "امور حمل و نقل",
+      "row": 30,
+      "title": "کارگر پمپ سوختگیری - ۳",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 99,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 1,
+      "title": "کارگر خدمات فضای سبز - ۱",
+      "group": 2,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 100,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 2,
+      "title": "کارگر خدمات فضای سبز - ۲",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 3,
+      "title": "کارگر خدمات فضای سبز - ۳",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 4,
+      "title": "کارگر ارشد خدمات فضای سبز",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 5,
+      "title": "باغبان - ۱",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 6,
+      "title": "باغبان - ۲",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 7,
+      "title": "باغبان - ۳",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 8,
+      "title": "کمک باغبان",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 107,
+      "sector_id": "gardening_green_space",
+      "sector": "باغبانی و فضای سبز",
+      "row": 9,
+      "title": "سر باغبان",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 5
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 3
+        },
+        {
+          "education": "مقاطع بالاتر",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 108,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 1,
+      "title": "آشپز - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 109,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 2,
+      "title": "آشپز - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 110,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 3,
+      "title": "آشپز - ۳",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        }
+      ]
+    },
+    {
+      "id": 111,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 4,
+      "title": "آشپز ارشد",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 5
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 3
+        },
+        {
+          "education": "مقاطع بالاتر",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 112,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 5,
+      "title": "سرآشپز",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 7
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 5
+        },
+        {
+          "education": "مقاطع بالاتر",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 113,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 6,
+      "title": "کمک آشپز",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 114,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 7,
+      "title": "کارگر آشپزخانه - ۱",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 115,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 8,
+      "title": "کارگر آشپزخانه - ۲",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 116,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 9,
+      "title": "مسئول رستوران - ۱",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 117,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 10,
+      "title": "مسئول رستوران - ۲",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 118,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 11,
+      "title": "مسئول رستوران - ۳",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 3
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 1
+        },
+        {
+          "education": "مقاطع بالاتر",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 119,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 12,
+      "title": "کارگر خدمات رستوران - ۱",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 120,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 13,
+      "title": "کارگر خدمات رستوران - ۲",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 121,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 14,
+      "title": "نانوا - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 15,
+      "title": "نانوا - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 123,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 16,
+      "title": "نانوا - ۳",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 5
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        }
+      ]
+    },
+    {
+      "id": 124,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 17,
+      "title": "کمک نانوا",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 125,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 18,
+      "title": "قصاب - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 126,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 19,
+      "title": "قصاب - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "sector_id": "catering_food",
+      "sector": "طبخ و توزیع غذا",
+      "row": 20,
+      "title": "قصاب - ۳",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 128,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 1,
+      "title": "بنا - ۱",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 129,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 2,
+      "title": "بنا - ۲",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 5
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 3
+        }
+      ]
+    },
+    {
+      "id": 130,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 3,
+      "title": "کمک بنا",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 131,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 4,
+      "title": "کارگر خدمات عمران و ساختمان - ۱",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 132,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 5,
+      "title": "کارگر خدمات عمران و ساختمان - ۲",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 133,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 6,
+      "title": "کارگر خدمات عمران و ساختمان - ۳",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 134,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 7,
+      "title": "سرکارگر خدمات عمران و ساختمان",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 5
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 135,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 8,
+      "title": "تکنسین تأسیسات - ۱",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 136,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 9,
+      "title": "تکنسین تأسیسات - ۲",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 137,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 10,
+      "title": "تکنسین تأسیسات - ۳",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 4
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 138,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 11,
+      "title": "کارگر فنی تأسیسات - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 139,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 12,
+      "title": "کارگر فنی تأسیسات - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 140,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 13,
+      "title": "کارگر فنی تأسیسات - ۳",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 141,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 14,
+      "title": "کارگر ارشد فنی تأسیسات",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 6
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 4
+        }
+      ]
+    },
+    {
+      "id": 142,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 15,
+      "title": "سرویسکار آسانسور - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 143,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 16,
+      "title": "سرویسکار آسانسور - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 144,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 17,
+      "title": "سرویسکار آسانسور - ۳",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 4
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 145,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 18,
+      "title": "برقکار - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 146,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 19,
+      "title": "برقکار - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 147,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 20,
+      "title": "کمک برقکار",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 148,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 21,
+      "title": "تکنسین برق و الکترونیک - ۱",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 149,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 22,
+      "title": "تکنسین برق و الکترونیک - ۲",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 150,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 23,
+      "title": "تکنسین برق و الکترونیک - ۳",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 4
+        },
+        {
+          "education": "فوق دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 151,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 24,
+      "title": "تعمیرکار تلفن و مخابرات - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 152,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 25,
+      "title": "تعمیرکار تلفن و مخابرات - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 153,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 26,
+      "title": "کمک تعمیرکار تلفن و مخابرات",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 154,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 27,
+      "title": "قفل‌ساز - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 155,
+      "sector_id": "building_maintenance_facilities",
+      "sector": "تعمیر و نگهداری ساختمان و تأسیسات",
+      "row": 28,
+      "title": "قفل‌ساز - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 156,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 1,
+      "title": "پاکبان (رفتگر) - ۱",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 157,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 2,
+      "title": "پاکبان (رفتگر) - ۲",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 158,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 3,
+      "title": "سرپاکبان",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 159,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 4,
+      "title": "کارگر خدمات فضای سبز - ۱",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 160,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 5,
+      "title": "کارگر خدمات فضای سبز - ۲",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 161,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 6,
+      "title": "باغبان - ۱",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 162,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 7,
+      "title": "باغبان - ۲ (باغبان مجرب)",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 163,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 8,
+      "title": "باغبان - ۳ (سرباغبان)",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 164,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 9,
+      "title": "راننده خودروهای سبک - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ],
+      "notes": "خودروهای سبک"
+    },
+    {
+      "id": 165,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 10,
+      "title": "راننده خودروهای سبک - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ],
+      "notes": "راننده آمبولانس، راننده خودروی حمل متوفی، راننده مینی‌بوس"
+    },
+    {
+      "id": 166,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 11,
+      "title": "راننده خودروهای ویژه حمل زباله شهری",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ],
+      "notes": "خودروهایی که راننده با گواهینامه پایه دو مجاز به رانندگی با آنهاست"
+    },
+    {
+      "id": 167,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 12,
+      "title": "راننده خودروهای سنگین",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ],
+      "notes": "غیر از اتوبوس شهری"
+    },
+    {
+      "id": 168,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 13,
+      "title": "کمک راننده خودروهای سنگین",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ],
+      "notes": "خودروهایی که راننده آنها مستلزم به داشتن گواهینامه پایه یکم است"
+    },
+    {
+      "id": 169,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 14,
+      "title": "راننده خودروهای عمرانی",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        }
+      ],
+      "notes": "لودر، بلدوزر، ماشین‌های راه‌سازی و نظایر آنها"
+    },
+    {
+      "id": 170,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 15,
+      "title": "راننده جرثقیل",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 171,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 16,
+      "title": "متصدی کنترل خط - ۱",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 172,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 17,
+      "title": "متصدی کنترل خط - ۲",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 173,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 18,
+      "title": "نجات‌گر (امدادگر) - ۱",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 174,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 19,
+      "title": "نجات‌گر (امدادگر) - ۲",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 175,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 20,
+      "title": "ناجی غریق - ۱",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 176,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 21,
+      "title": "ناجی غریق - ۲",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 177,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 22,
+      "title": "ناجی غریق - ۳",
+      "group": 11,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 178,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 23,
+      "title": "سرناجی غریق",
+      "group": 13,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 6
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 4
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 179,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 24,
+      "title": "آبیار - ۱",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 180,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 25,
+      "title": "آبیار - ۲",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 181,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 26,
+      "title": "متصدی پمپ آب",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 182,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 27,
+      "title": "متصدی دستگاه تبدیل مواد",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 183,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 28,
+      "title": "لوله‌کش - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 184,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 29,
+      "title": "لوله‌کش - ۲ (مجرب)",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 185,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 30,
+      "title": "لوله‌کش ارشد",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 186,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 31,
+      "title": "برقکار - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 187,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 32,
+      "title": "برقکار - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 188,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 33,
+      "title": "مأمور کنترل - ۱",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 189,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 34,
+      "title": "مأمور کنترل - ۲",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 190,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 35,
+      "title": "مأمور کنترل - ۳",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 4
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 191,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 36,
+      "title": "مسئول نگهداری حیوانات - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 192,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 37,
+      "title": "مسئول نگهداری حیوانات - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 193,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 38,
+      "title": "مأمور دستشویی",
+      "group": 3,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 194,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 39,
+      "title": "مکانیسین ماشین‌های دیزلی",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 195,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 40,
+      "title": "مکانیسین ماشین‌آلات راه‌سازی و عمرانی",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 196,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 41,
+      "title": "سلاخ - ۱",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 197,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 42,
+      "title": "سلاخ - ۲",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 198,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 43,
+      "title": "داغچی",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 199,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 44,
+      "title": "غسال - ۱",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 200,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 45,
+      "title": "غسال - ۲",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 201,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 46,
+      "title": "خلعت‌بر",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 202,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 47,
+      "title": "تلقین‌خوان",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 203,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 48,
+      "title": "نمازخوان",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 204,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 49,
+      "title": "قاری",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 205,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 50,
+      "title": "کارگر دفن - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 206,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 51,
+      "title": "کارگر دفن - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 207,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 52,
+      "title": "سرویسکار تأسیسات کشتارگاه - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 208,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 53,
+      "title": "سرویسکار تأسیسات کشتارگاه - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 209,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 54,
+      "title": "سرویسکار نقلیه - ۱",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 210,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 55,
+      "title": "سرویسکار نقلیه - ۲",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 211,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 56,
+      "title": "تعمیرکار لاستیک",
+      "group": 8,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 212,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 57,
+      "title": "کارگر پخت آسفالت - ۱ (آسفالت‌پز)",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 213,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 58,
+      "title": "کارگر پخت آسفالت - ۲ (آسفالت‌پز)",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 214,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 59,
+      "title": "کلنگدار کمپرسور",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 215,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 60,
+      "title": "متصدی ویبره",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 216,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 61,
+      "title": "آسفالت‌کار - ۱",
+      "group": 9,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        }
+      ]
+    },
+    {
+      "id": 217,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 62,
+      "title": "آسفالت‌کار - ۲",
+      "group": 10,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 3
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 1
+        }
+      ]
+    },
+    {
+      "id": 218,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 63,
+      "title": "نگهبان - ۱",
+      "group": 6,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 219,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 64,
+      "title": "نگهبان - ۲",
+      "group": 7,
+      "qualifications": [
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 2
+        },
+        {
+          "education": "دیپلم",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 220,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 65,
+      "title": "مأمور پذیرایی - ۱",
+      "group": 4,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 0
+        }
+      ]
+    },
+    {
+      "id": 221,
+      "sector_id": "municipal_services",
+      "sector": "خدمات شهری شهرداری‌ها و مؤسسات تابعه",
+      "row": 66,
+      "title": "مأمور پذیرایی - ۲",
+      "group": 5,
+      "qualifications": [
+        {
+          "education": "پایان ابتدایی",
+          "experience_years": 2
+        },
+        {
+          "education": "پایان راهنمایی",
+          "experience_years": 0
+        }
+      ]
+    }
+  ]
+}

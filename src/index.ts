@@ -2590,6 +2590,820 @@ app.post("/api/employers/import", async (c) => {
   }, 201);
 });
 
+const customJobQualificationSchema = z.object({
+  education: z.enum(["پایان ابتدایی", "پایان راهنمایی", "دیپلم", "فوق دیپلم", "مقاطع بالاتر"]),
+  experience_years: z.number().int().min(0).max(40),
+}).strict();
+
+const customJobPayloadSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  sectorId: z.string().trim().min(1).max(80).regex(/^[a-z0-9_-]+$/i),
+  sectorName: z.string().trim().min(2).max(120),
+  rowNumber: z.number().int().min(1).max(9999).optional(),
+  jobGroup: z.number().int().min(1).max(20),
+  qualifications: z.array(customJobQualificationSchema).min(1).max(10),
+  notes: z.string().trim().max(600).optional(),
+}).strict();
+
+const customJobUuidSchema = z.string().uuid();
+
+let customJobsTableReady = false;
+async function ensureCustomJobsTable(db: AuthBindings["DB"]): Promise<void> {
+  if (customJobsTableReady) return;
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS custom_jobs_bank (
+        id TEXT PRIMARY KEY,
+        sector_id TEXT NOT NULL,
+        sector_name TEXT NOT NULL,
+        row_number INTEGER NOT NULL CHECK (row_number >= 1),
+        title TEXT NOT NULL,
+        job_group INTEGER NOT NULL CHECK (job_group >= 1 AND job_group <= 20),
+        qualifications_json TEXT NOT NULL,
+        notes TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_custom_jobs_bank_sector
+       ON custom_jobs_bank (sector_id, row_number)`,
+    ),
+  ]);
+  customJobsTableReady = true;
+}
+
+type CustomJobRow = {
+  id: string;
+  sector_id: string;
+  sector_name: string;
+  row_number: number;
+  title: string;
+  job_group: number;
+  qualifications_json: string;
+  notes: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function mapCustomJobRow(row: CustomJobRow) {
+  let qualifications: Array<{ education: string; experience_years: number }> = [];
+  try {
+    const parsed = JSON.parse(row.qualifications_json);
+    if (Array.isArray(parsed)) qualifications = parsed;
+  } catch {
+    qualifications = [];
+  }
+  return {
+    id: row.id,
+    sector_id: row.sector_id,
+    sector: row.sector_name,
+    row: row.row_number,
+    title: row.title,
+    group: row.job_group,
+    qualifications,
+    notes: row.notes,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+app.get("/api/custom-jobs", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  await ensureCustomJobsTable(c.env.DB);
+  const result = await c.env.DB.prepare(
+    `SELECT id, sector_id, sector_name, row_number, title, job_group, qualifications_json, notes, created_by, created_at, updated_at
+     FROM custom_jobs_bank
+     ORDER BY created_at DESC`,
+  ).all<CustomJobRow>();
+
+  return c.json({
+    jobs: (result.results ?? []).map(mapCustomJobRow),
+  });
+});
+
+app.post("/api/custom-jobs", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = customJobPayloadSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  await ensureCustomJobsTable(c.env.DB);
+  const input = parsed.data;
+
+  let resolvedRowNumber = input.rowNumber;
+  if (!resolvedRowNumber) {
+    const maxRow = await c.env.DB.prepare(
+      "SELECT COALESCE(MAX(row_number), 0) AS max_row FROM custom_jobs_bank WHERE sector_id = ?",
+    ).bind(input.sectorId).first<{ max_row: number }>();
+    resolvedRowNumber = (maxRow?.max_row ?? 0) + 1;
+  }
+
+  const jobId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const qualificationsJson = JSON.stringify(input.qualifications);
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO custom_jobs_bank
+         (id, sector_id, sector_name, row_number, title, job_group, qualifications_json, notes, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        jobId,
+        input.sectorId,
+        input.sectorName,
+        resolvedRowNumber,
+        input.title,
+        input.jobGroup,
+        qualificationsJson,
+        input.notes || null,
+        user.id,
+        now,
+        now,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CUSTOM_JOB_CREATED', 'CUSTOM_JOB', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        jobId,
+        JSON.stringify({ title: input.title, sector: input.sectorName, group: input.jobGroup }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "CUSTOM_JOB_CREATE_FAILED" }, 409);
+  }
+
+  return c.json({
+    job: {
+      id: jobId,
+      sector_id: input.sectorId,
+      sector: input.sectorName,
+      row: resolvedRowNumber,
+      title: input.title,
+      group: input.jobGroup,
+      qualifications: input.qualifications,
+      notes: input.notes || null,
+      created_at: now,
+      updated_at: now,
+    },
+  }, 201);
+});
+
+app.patch("/api/custom-jobs/:jobId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const jobId = c.req.param("jobId");
+  if (!customJobUuidSchema.safeParse(jobId).success) {
+    return c.json({ error: "INVALID_JOB_ID" }, 400);
+  }
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = customJobPayloadSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  await ensureCustomJobsTable(c.env.DB);
+  const existing = await c.env.DB.prepare(
+    "SELECT id, row_number, created_at FROM custom_jobs_bank WHERE id = ? LIMIT 1",
+  ).bind(jobId).first<{ id: string; row_number: number; created_at: string }>();
+  if (!existing) return c.json({ error: "CUSTOM_JOB_NOT_FOUND" }, 404);
+
+  const input = parsed.data;
+  const resolvedRowNumber = input.rowNumber ?? existing.row_number;
+  const now = new Date().toISOString();
+  const qualificationsJson = JSON.stringify(input.qualifications);
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE custom_jobs_bank
+         SET sector_id = ?, sector_name = ?, row_number = ?, title = ?, job_group = ?, qualifications_json = ?, notes = ?, updated_at = ?
+         WHERE id = ?`,
+      ).bind(
+        input.sectorId,
+        input.sectorName,
+        resolvedRowNumber,
+        input.title,
+        input.jobGroup,
+        qualificationsJson,
+        input.notes || null,
+        now,
+        jobId,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CUSTOM_JOB_UPDATED', 'CUSTOM_JOB', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        jobId,
+        JSON.stringify({ title: input.title, sector: input.sectorName, group: input.jobGroup }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "CUSTOM_JOB_UPDATE_FAILED" }, 409);
+  }
+
+  return c.json({
+    job: {
+      id: jobId,
+      sector_id: input.sectorId,
+      sector: input.sectorName,
+      row: resolvedRowNumber,
+      title: input.title,
+      group: input.jobGroup,
+      qualifications: input.qualifications,
+      notes: input.notes || null,
+      created_at: existing.created_at,
+      updated_at: now,
+    },
+  });
+});
+
+app.delete("/api/custom-jobs/:jobId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const jobId = c.req.param("jobId");
+  if (!customJobUuidSchema.safeParse(jobId).success) {
+    return c.json({ error: "INVALID_JOB_ID" }, 400);
+  }
+
+  await ensureCustomJobsTable(c.env.DB);
+  const existing = await c.env.DB.prepare(
+    "SELECT id, title FROM custom_jobs_bank WHERE id = ? LIMIT 1",
+  ).bind(jobId).first<{ id: string; title: string }>();
+  if (!existing) return c.json({ error: "CUSTOM_JOB_NOT_FOUND" }, 404);
+
+  const now = new Date().toISOString();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM custom_jobs_bank WHERE id = ?").bind(jobId),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CUSTOM_JOB_DELETED', 'CUSTOM_JOB', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        jobId,
+        JSON.stringify({ title: existing.title }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "CUSTOM_JOB_DELETE_FAILED" }, 409);
+  }
+
+  return c.json({ deletedId: jobId });
+});
+
+const wageCircularYearParamSchema = z.coerce.number().int().min(1350).max(1500);
+const wageCircularPayloadSchema = z.object({
+  pct: z.number().min(0).max(5),
+  fixed: z.number().min(0).max(1_000_000_000),
+  minWage: z.number().min(0).max(1_000_000_000),
+  baseSenG1: z.number().min(0).max(1_000_000_000),
+  step1_11: z.number().min(0).max(100_000_000),
+  step12_20: z.number().min(0).max(100_000_000),
+  h1_fixed: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  h1_baseSenG1: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  h1_minWage: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
+}).strict();
+
+const savedWageCalculationPayloadSchema = z.object({
+  calcType: z.enum(["BASE_WAGE", "RETROACTIVE_DIFF"]),
+  title: z.string().trim().min(2).max(200),
+  workerName: z.string().trim().max(160).nullable().optional(),
+  caseId: z.string().uuid().nullable().optional(),
+  employerName: z.string().trim().max(200).nullable().optional(),
+  jobTitle: z.string().trim().max(160).nullable().optional(),
+  jobGroup: z.number().int().min(1).max(20).nullable().optional(),
+  calcYear: z.number().int().min(1350).max(1500).nullable().optional(),
+  startYear: z.number().int().min(1350).max(1500).nullable().optional(),
+  endYear: z.number().int().min(1350).max(1500).nullable().optional(),
+  summaryDailyRial: z.number().min(0).max(1e15).nullable().optional(),
+  summaryTotalRial: z.number().min(0).max(1e16).nullable().optional(),
+  payload: z.record(z.string(), z.unknown()),
+}).strict();
+
+let wageClassificationTablesReady = false;
+async function ensureWageClassificationTables(db: AuthBindings["DB"]): Promise<void> {
+  if (wageClassificationTablesReady) return;
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS wage_circular_years (
+        year INTEGER PRIMARY KEY CHECK (year >= 1350 AND year <= 1500),
+        pct REAL NOT NULL CHECK (pct >= 0 AND pct <= 5),
+        fixed_amount REAL NOT NULL CHECK (fixed_amount >= 0),
+        min_wage REAL NOT NULL CHECK (min_wage >= 0),
+        base_sen_g1 REAL NOT NULL CHECK (base_sen_g1 >= 0),
+        step_1_11 REAL NOT NULL CHECK (step_1_11 >= 0),
+        step_12_20 REAL NOT NULL CHECK (step_12_20 >= 0),
+        h1_fixed REAL,
+        h1_base_sen_g1 REAL,
+        h1_min_wage REAL,
+        notes TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS saved_wage_calculations (
+        id TEXT PRIMARY KEY,
+        calc_type TEXT NOT NULL CHECK (calc_type IN ('BASE_WAGE', 'RETROACTIVE_DIFF')),
+        title TEXT NOT NULL,
+        worker_name TEXT,
+        case_id TEXT,
+        case_number_snapshot TEXT,
+        employer_name TEXT,
+        job_title TEXT,
+        job_group INTEGER CHECK (job_group IS NULL OR (job_group >= 1 AND job_group <= 20)),
+        calc_year INTEGER,
+        start_year INTEGER,
+        end_year INTEGER,
+        summary_daily_rial REAL,
+        summary_total_rial REAL,
+        payload_json TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_by_name TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_saved_wage_calculations_case
+       ON saved_wage_calculations (case_id, created_at DESC)`,
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_saved_wage_calculations_created
+       ON saved_wage_calculations (created_at DESC)`,
+    ),
+  ]);
+  wageClassificationTablesReady = true;
+}
+
+type WageCircularDbRow = {
+  year: number;
+  pct: number;
+  fixed_amount: number;
+  min_wage: number;
+  base_sen_g1: number;
+  step_1_11: number;
+  step_12_20: number;
+  h1_fixed: number | null;
+  h1_base_sen_g1: number | null;
+  h1_min_wage: number | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function mapWageCircularRow(row: WageCircularDbRow) {
+  return {
+    year: row.year,
+    pct: row.pct,
+    fixed: row.fixed_amount,
+    minWage: row.min_wage,
+    baseSenG1: row.base_sen_g1,
+    step1_11: row.step_1_11,
+    step12_20: row.step_12_20,
+    h1_fixed: row.h1_fixed,
+    h1_baseSenG1: row.h1_base_sen_g1,
+    h1_minWage: row.h1_min_wage,
+    notes: row.notes,
+    isCustom: true,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+app.get("/api/wage-circulars", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  await ensureWageClassificationTables(c.env.DB);
+  const result = await c.env.DB.prepare(
+    `SELECT year, pct, fixed_amount, min_wage, base_sen_g1, step_1_11, step_12_20,
+            h1_fixed, h1_base_sen_g1, h1_min_wage, notes, created_at, updated_at
+     FROM wage_circular_years
+     ORDER BY year ASC`,
+  ).all<WageCircularDbRow>();
+
+  return c.json({
+    circulars: (result.results ?? []).map(mapWageCircularRow),
+  });
+});
+
+app.put("/api/wage-circulars/:year", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const parsedYear = wageCircularYearParamSchema.safeParse(c.req.param("year"));
+  if (!parsedYear.success) return c.json({ error: "INVALID_YEAR" }, 400);
+  const year = parsedYear.data;
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "INVALID_REQUEST" }, 400); }
+  const parsed = wageCircularPayloadSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  await ensureWageClassificationTables(c.env.DB);
+  const input = parsed.data;
+  const now = new Date().toISOString();
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO wage_circular_years
+         (year, pct, fixed_amount, min_wage, base_sen_g1, step_1_11, step_12_20,
+          h1_fixed, h1_base_sen_g1, h1_min_wage, notes, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(year) DO UPDATE SET
+           pct = excluded.pct,
+           fixed_amount = excluded.fixed_amount,
+           min_wage = excluded.min_wage,
+           base_sen_g1 = excluded.base_sen_g1,
+           step_1_11 = excluded.step_1_11,
+           step_12_20 = excluded.step_12_20,
+           h1_fixed = excluded.h1_fixed,
+           h1_base_sen_g1 = excluded.h1_base_sen_g1,
+           h1_min_wage = excluded.h1_min_wage,
+           notes = excluded.notes,
+           updated_at = excluded.updated_at`,
+      ).bind(
+        year,
+        input.pct,
+        input.fixed,
+        input.minWage,
+        input.baseSenG1,
+        input.step1_11,
+        input.step12_20,
+        input.h1_fixed ?? null,
+        input.h1_baseSenG1 ?? null,
+        input.h1_minWage ?? null,
+        input.notes ?? null,
+        user.id,
+        now,
+        now,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'WAGE_CIRCULAR_UPSERTED', 'WAGE_CIRCULAR', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        String(year),
+        JSON.stringify({ year, pct: input.pct, fixed: input.fixed, minWage: input.minWage, baseSenG1: input.baseSenG1 }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "WAGE_CIRCULAR_SAVE_FAILED" }, 409);
+  }
+
+  return c.json({
+    circular: {
+      year,
+      pct: input.pct,
+      fixed: input.fixed,
+      minWage: input.minWage,
+      baseSenG1: input.baseSenG1,
+      step1_11: input.step1_11,
+      step12_20: input.step12_20,
+      h1_fixed: input.h1_fixed ?? null,
+      h1_baseSenG1: input.h1_baseSenG1 ?? null,
+      h1_minWage: input.h1_minWage ?? null,
+      notes: input.notes ?? null,
+      isCustom: true,
+      updated_at: now,
+    },
+  });
+});
+
+app.delete("/api/wage-circulars/:year", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const parsedYear = wageCircularYearParamSchema.safeParse(c.req.param("year"));
+  if (!parsedYear.success) return c.json({ error: "INVALID_YEAR" }, 400);
+  const year = parsedYear.data;
+
+  await ensureWageClassificationTables(c.env.DB);
+  const existing = await c.env.DB.prepare(
+    "SELECT year FROM wage_circular_years WHERE year = ? LIMIT 1",
+  ).bind(year).first<{ year: number }>();
+  if (!existing) return c.json({ error: "WAGE_CIRCULAR_NOT_FOUND" }, 404);
+
+  const now = new Date().toISOString();
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM wage_circular_years WHERE year = ?").bind(year),
+    c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'WAGE_CIRCULAR_DELETED', 'WAGE_CIRCULAR', ?, ?, ?, ?)",
+    ).bind(
+      crypto.randomUUID(),
+      user.id,
+      String(year),
+      JSON.stringify({ year }),
+      c.get("requestId"),
+      now,
+    ),
+  ]);
+
+  return c.json({ deletedYear: year });
+});
+
+type SavedWageCalculationRow = {
+  id: string;
+  calc_type: "BASE_WAGE" | "RETROACTIVE_DIFF";
+  title: string;
+  worker_name: string | null;
+  case_id: string | null;
+  case_number_snapshot: string | null;
+  employer_name: string | null;
+  job_title: string | null;
+  job_group: number | null;
+  calc_year: number | null;
+  start_year: number | null;
+  end_year: number | null;
+  summary_daily_rial: number | null;
+  summary_total_rial: number | null;
+  payload_json: string;
+  created_by: string;
+  created_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function mapSavedWageCalcRow(row: SavedWageCalculationRow) {
+  let payload: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(row.payload_json);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      payload = parsed as Record<string, unknown>;
+    }
+  } catch {
+    payload = {};
+  }
+  return {
+    id: row.id,
+    calcType: row.calc_type,
+    title: row.title,
+    workerName: row.worker_name,
+    caseId: row.case_id,
+    caseNumber: row.case_number_snapshot,
+    employerName: row.employer_name,
+    jobTitle: row.job_title,
+    jobGroup: row.job_group,
+    calcYear: row.calc_year,
+    startYear: row.start_year,
+    endYear: row.end_year,
+    summaryDailyRial: row.summary_daily_rial,
+    summaryTotalRial: row.summary_total_rial,
+    payload,
+    createdBy: row.created_by,
+    createdByName: row.created_by_name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+app.get("/api/wage-calculations", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+
+  await ensureWageClassificationTables(c.env.DB);
+  const caseIdParam = c.req.query("caseId");
+  const isAdmin = (await getRoleCodes(c.env.DB, user.id)).has("SYSTEM_ADMIN");
+
+  if (caseIdParam) {
+    if (!customJobUuidSchema.safeParse(caseIdParam).success) {
+      return c.json({ error: "INVALID_CASE_ID" }, 400);
+    }
+    const access = await getCaseAccess(c.env.DB, user.id, isAdmin, caseIdParam);
+    if (!access || !access.canRead) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+
+    const result = await c.env.DB.prepare(
+      `SELECT id, calc_type, title, worker_name, case_id, case_number_snapshot, employer_name,
+              job_title, job_group, calc_year, start_year, end_year,
+              summary_daily_rial, summary_total_rial, payload_json,
+              created_by, created_by_name, created_at, updated_at
+       FROM saved_wage_calculations
+       WHERE case_id = ?
+       ORDER BY created_at DESC
+       LIMIT 200`,
+    ).bind(caseIdParam).all<SavedWageCalculationRow>();
+    return c.json({ calculations: (result.results ?? []).map(mapSavedWageCalcRow) });
+  }
+
+  // Return calculations visible to the user (unlinked calculations or calculations linked to accessible cases)
+  const result = isAdmin
+    ? await c.env.DB.prepare(
+        `SELECT id, calc_type, title, worker_name, case_id, case_number_snapshot, employer_name,
+                job_title, job_group, calc_year, start_year, end_year,
+                summary_daily_rial, summary_total_rial, payload_json,
+                created_by, created_by_name, created_at, updated_at
+         FROM saved_wage_calculations
+         ORDER BY created_at DESC
+         LIMIT 200`,
+      ).all<SavedWageCalculationRow>()
+    : await c.env.DB.prepare(
+        `SELECT swc.id, swc.calc_type, swc.title, swc.worker_name, swc.case_id, swc.case_number_snapshot,
+                swc.employer_name, swc.job_title, swc.job_group, swc.calc_year, swc.start_year, swc.end_year,
+                swc.summary_daily_rial, swc.summary_total_rial, swc.payload_json,
+                swc.created_by, swc.created_by_name, swc.created_at, swc.updated_at
+         FROM saved_wage_calculations swc
+         WHERE swc.case_id IS NULL
+            OR swc.created_by = ?
+            OR EXISTS (
+              SELECT 1 FROM case_assignments ca
+              WHERE ca.case_id = swc.case_id AND ca.user_id = ? AND ca.revoked_at IS NULL
+            )
+         ORDER BY swc.created_at DESC
+         LIMIT 200`,
+      ).bind(user.id, user.id).all<SavedWageCalculationRow>();
+
+  return c.json({ calculations: (result.results ?? []).map(mapSavedWageCalcRow) });
+});
+
+app.post("/api/wage-calculations", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const bounded = await readBoundedJson(c.req.raw, 512 * 1024);
+  if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+
+  const parsed = savedWageCalculationPayloadSchema.safeParse(bounded.body);
+  if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
+
+  await ensureWageClassificationTables(c.env.DB);
+  const input = parsed.data;
+  const isAdmin = roles.has("SYSTEM_ADMIN");
+
+  let caseNumberSnapshot: string | null = null;
+  if (input.caseId) {
+    const access = await getCaseAccess(c.env.DB, user.id, isAdmin, input.caseId);
+    if (!access || !access.canWrite) return c.json({ error: "CASE_NOT_FOUND" }, 404);
+    if (access.status === "FINALIZED" || access.status === "CLOSED") {
+      return c.json({ error: "CASE_READ_ONLY" }, 409);
+    }
+    const caseRow = await c.env.DB.prepare(
+      "SELECT case_number FROM expert_cases WHERE id = ? LIMIT 1",
+    ).bind(input.caseId).first<{ case_number: string }>();
+    caseNumberSnapshot = caseRow?.case_number ?? null;
+  }
+
+  const calcId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const payloadJson = JSON.stringify(input.payload);
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO saved_wage_calculations
+         (id, calc_type, title, worker_name, case_id, case_number_snapshot, employer_name,
+          job_title, job_group, calc_year, start_year, end_year,
+          summary_daily_rial, summary_total_rial, payload_json,
+          created_by, created_by_name, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        calcId,
+        input.calcType,
+        input.title,
+        input.workerName || null,
+        input.caseId || null,
+        caseNumberSnapshot,
+        input.employerName || null,
+        input.jobTitle || null,
+        input.jobGroup ?? null,
+        input.calcYear ?? null,
+        input.startYear ?? null,
+        input.endYear ?? null,
+        input.summaryDailyRial ?? null,
+        input.summaryTotalRial ?? null,
+        payloadJson,
+        user.id,
+        user.display_name,
+        now,
+        now,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'WAGE_CALCULATION_SAVED', 'WAGE_CALCULATION', ?, ?, ?, ?)",
+      ).bind(
+        crypto.randomUUID(),
+        user.id,
+        calcId,
+        JSON.stringify({
+          calcType: input.calcType,
+          title: input.title,
+          caseId: input.caseId ?? null,
+          summaryTotalRial: input.summaryTotalRial ?? null,
+        }),
+        c.get("requestId"),
+        now,
+      ),
+    ]);
+  } catch {
+    return c.json({ error: "WAGE_CALCULATION_SAVE_FAILED" }, 409);
+  }
+
+  return c.json({
+    calculation: {
+      id: calcId,
+      calcType: input.calcType,
+      title: input.title,
+      workerName: input.workerName || null,
+      caseId: input.caseId || null,
+      caseNumber: caseNumberSnapshot,
+      employerName: input.employerName || null,
+      jobTitle: input.jobTitle || null,
+      jobGroup: input.jobGroup ?? null,
+      calcYear: input.calcYear ?? null,
+      startYear: input.startYear ?? null,
+      endYear: input.endYear ?? null,
+      summaryDailyRial: input.summaryDailyRial ?? null,
+      summaryTotalRial: input.summaryTotalRial ?? null,
+      payload: input.payload,
+      createdBy: user.id,
+      createdByName: user.display_name,
+      createdAt: now,
+      updatedAt: now,
+    },
+  }, 201);
+});
+
+app.delete("/api/wage-calculations/:calcId", async (c) => {
+  const user = await getSessionUser(c.env.DB, c.req.raw);
+  if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+  const roles = await getRoleCodes(c.env.DB, user.id);
+  if (!hasFullOperationalAccess(roles)) return c.json({ error: "FORBIDDEN" }, 403);
+
+  const calcId = c.req.param("calcId");
+  if (!customJobUuidSchema.safeParse(calcId).success) {
+    return c.json({ error: "INVALID_CALC_ID" }, 400);
+  }
+
+  await ensureWageClassificationTables(c.env.DB);
+  const existing = await c.env.DB.prepare(
+    "SELECT id, title, created_by, case_id FROM saved_wage_calculations WHERE id = ? LIMIT 1",
+  ).bind(calcId).first<{ id: string; title: string; created_by: string; case_id: string | null }>();
+  if (!existing) return c.json({ error: "WAGE_CALCULATION_NOT_FOUND" }, 404);
+
+  const isAdmin = roles.has("SYSTEM_ADMIN");
+  if (!isAdmin && existing.created_by !== user.id) {
+    return c.json({ error: "FORBIDDEN" }, 403);
+  }
+  if (existing.case_id) {
+    const access = await getCaseAccess(c.env.DB, user.id, isAdmin, existing.case_id);
+    if (access && (access.status === "FINALIZED" || access.status === "CLOSED")) {
+      return c.json({ error: "CASE_READ_ONLY" }, 409);
+    }
+  }
+
+  const now = new Date().toISOString();
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM saved_wage_calculations WHERE id = ?").bind(calcId),
+    c.env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'WAGE_CALCULATION_DELETED', 'WAGE_CALCULATION', ?, ?, ?, ?)",
+    ).bind(
+      crypto.randomUUID(),
+      user.id,
+      calcId,
+      JSON.stringify({ title: existing.title }),
+      c.get("requestId"),
+      now,
+    ),
+  ]);
+
+  return c.json({ deletedId: calcId });
+});
+
 type EmployerVersionRecord = {
   id: string;
   version_label: string;

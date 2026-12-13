@@ -34,6 +34,17 @@ import { JalaliDatePicker } from "./components/JalaliDatePicker";
 const EmployersPanel = lazy(() =>
   import("./EmployersPanel").then((module) => ({ default: module.EmployersPanel })),
 );
+const JobsBankPanel = lazy(() =>
+  import("./JobsBankPanel").then((module) => ({ default: module.JobsBankPanel })),
+);
+const WageSourcesPanel = lazy(() =>
+  import("./WageSourcesPanel").then((module) => ({ default: module.WageSourcesPanel })),
+);
+const WageCalculatorPanel = lazy(() =>
+  import("./WageCalculatorPanel").then((module) => ({ default: module.WageCalculatorPanel })),
+);
+import type { CircularYear } from "./data/wageClassificationEngine";
+import type { TransferredCalculatorContext } from "./WageCalculatorPanel";
 import { jalaliToGregorianIso, toEnglishDigits } from "./utils/validation";
 
 const modules = [
@@ -44,6 +55,7 @@ const modules = [
   { id: "workers", title: "کارگران و سوابق اشتغال", icon: "♙", group: "پرونده‌ها" },
   { id: "handbooks", title: "دفترچه‌های مشاغل", icon: "▧", group: "اطلاعات پایه" },
   { id: "jobs", title: "بانک مشاغل", icon: "⌕", group: "اطلاعات پایه" },
+  { id: "jobNew", title: "شغل جدید", icon: "+", group: "اطلاعات پایه", parentId: "jobs" },
   { id: "wages", title: "منابع و جداول مزد", icon: "▨", group: "اطلاعات پایه" },
   { id: "calculator", title: "محاسبه‌گر مابه‌التفاوت", icon: "∑", group: "محاسبات" },
   { id: "reviews", title: "کنترل مغایرت‌ها", icon: "◎", group: "محاسبات" },
@@ -122,6 +134,14 @@ function NavModuleIcon({ id }: { id: ModuleId }) {
           <circle cx="11" cy="11" r="6.5" />
           <path d="m20 20-4.2-4.2" />
           <path d="M8.5 11h5" />
+        </svg>
+      );
+    case "jobNew":
+      return (
+        <svg {...common}>
+          <circle cx="10.5" cy="10.5" r="6" />
+          <path d="m15 15 4.5 4.5" />
+          <path d="M10.5 7.5v6M7.5 10.5h6" />
         </svg>
       );
     case "wages":
@@ -280,6 +300,7 @@ const descriptions: Record<ModuleId, string> = {
   workers: "اطلاعات کارگران و دوره‌های اشتغال مستند",
   handbooks: "دفترچه اختصاصی هر کارفرما و نسخه‌های تاریخ‌دار اصلاحیه‌ها",
   jobs: "عناوین، کدها، گروه‌ها و شرح وظایف مشاغل",
+  jobNew: "تعریف دستی شغل جدید، گروه شغلی و شرایط احراز در بانک مشاغل",
   wages: "منابع رسمی مزد، پایه سنوات و نسخه‌های دارای تاریخ اعتبار",
   calculator: "محاسبات مستقل بر اساس دفترچه کارفرما یا طرح طبقه‌بندی کشوری",
   reviews: "بررسی اختلاف عنوان، وظایف واقعی، گروه و داده‌های ثبت‌شده",
@@ -1516,6 +1537,8 @@ function App() {
   const [assignmentRole, setAssignmentRole] = useState<CaseAssignment["assignment_role"]>("LEAD_EXPERT");
   const [employerSummary, setEmployerSummary] = useState<{ count: number; wageVersions: number } | null>(null);
   const [isLoadingEmployerSummary, setIsLoadingEmployerSummary] = useState(false);
+  const [customCirculars, setCustomCirculars] = useState<CircularYear[]>([]);
+  const [transferredCalcContext, setTransferredCalcContext] = useState<TransferredCalculatorContext | null>(null);
 
   const selectedModule = modules.find((item) => item.id === active) ?? modules[0];
   const sectionToneByGroup: Record<string, string> = {
@@ -1600,6 +1623,16 @@ function App() {
           icon: Search,
           accentHex: "#6366F1",
         },
+        ...(hasFullAccess
+          ? [
+              {
+                key: "jobNew",
+                label: "شغل جدید",
+                icon: PlusCircle,
+                accentHex: "#4F46E5",
+              },
+            ]
+          : []),
         {
           key: "wages",
           label: "منابع و جداول مزد",
@@ -1717,6 +1750,23 @@ function App() {
         if (activeEffect) setIsLoadingCases(false);
       }
     })();
+    return () => {
+      activeEffect = false;
+    };
+  }, [authStatus, user]);
+
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !user) return;
+    let activeEffect = true;
+    fetch("/api/wage-circulars", { credentials: "same-origin" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const body = (await res.json()) as { circulars?: CircularYear[] };
+        if (activeEffect && Array.isArray(body.circulars)) {
+          setCustomCirculars(body.circulars);
+        }
+      })
+      .catch(() => {});
     return () => {
       activeEffect = false;
     };
@@ -2759,11 +2809,64 @@ function App() {
             </Suspense>
           )}
 
+          {(active === "jobs" || active === "jobNew") && (
+            <Suspense fallback={<section className="content-card"><div className="inline-loading">در حال بارگذاری بانک مشاغل...</div></section>}>
+              <JobsBankPanel
+                canManage={hasFullAccess}
+                view={active === "jobNew" ? "create" : "list"}
+                onOpenCreate={() => setActive("jobNew")}
+                onBackToList={() => setActive("jobs")}
+                onSendToCalculator={(job) => {
+                  setTransferredCalcContext({
+                    jobTitle: job.title,
+                    sector: job.sector,
+                    group: job.group,
+                    isCustomJob: job.isCustom,
+                  });
+                  setActive("calculator");
+                }}
+              />
+            </Suspense>
+          )}
+
+          {active === "wages" && (
+            <Suspense fallback={<section className="content-card"><div className="inline-loading">در حال بارگذاری منابع و جداول مزد...</div></section>}>
+              <WageSourcesPanel
+                canManage={hasFullAccess}
+                customCirculars={customCirculars}
+                onCircularsChanged={setCustomCirculars}
+                onSendGroupToCalculator={(payload) => {
+                  setTransferredCalcContext({
+                    group: payload.group,
+                    calcYear: payload.calcYear,
+                    hireYear: payload.hireYear,
+                    is1399H1: payload.is1399H1,
+                    roundEachYear: payload.roundEachYear,
+                  });
+                  setActive("calculator");
+                }}
+              />
+            </Suspense>
+          )}
+
+          {active === "calculator" && (
+            <Suspense fallback={<section className="content-card"><div className="inline-loading">در حال بارگذاری محاسبه‌گر مابه‌التفاوت...</div></section>}>
+              <WageCalculatorPanel
+                canManage={hasFullAccess}
+                customCirculars={customCirculars}
+                transferredContext={transferredCalcContext}
+                onClearTransferredContext={() => setTransferredCalcContext(null)}
+                onOpenJobsBank={() => setActive("jobs")}
+                onOpenWageSources={() => setActive("wages")}
+              />
+            </Suspense>
+          )}
+
           {active === "users" && (
             <AdminUsersPanel isAdmin={isAdmin} />
           )}
 
-          {active !== "dashboard" && active !== "cases" && active !== "users" && active !== "employers" && active !== "employerNew" && (
+          {active !== "dashboard" && active !== "cases" && active !== "users" && active !== "employers" && active !== "employerNew" && active !== "jobs" && active !== "jobNew" && active !== "wages" && active !== "calculator" && (
             <section className="content-card module-placeholder">
               <div className="placeholder-icon" aria-hidden="true"><NavModuleIcon id={selectedModule.id} /></div>
               <h2>بخش «{selectedModule.title}» در حال آماده‌سازی است</h2>
