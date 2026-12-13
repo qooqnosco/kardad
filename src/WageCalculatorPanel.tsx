@@ -2026,19 +2026,36 @@ export function WageCalculatorPanel({
           {/* Backward Deflation Table with Editable Days */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
-                جدول تنزیل معکوس سال‌به‌سال (Dᵧ₋₁ = Dᵧ ÷ (۱ + rᵧ))
-              </h3>
-              {Object.keys(customDaysByYear).length > 0 && (
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">
+                  جدول تنزیل معکوس سال‌به‌سال (Dᵧ₋₁ = Dᵧ ÷ (۱ + rᵧ))
+                </h3>
+                <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                  پیش‌فرض، ۳۶۵ یا ۳۶۶ روز بر اساس سال شمسی است؛ برای تطبیق با فایل مرجع می‌توانید همه سال‌ها را یکجا ۳۶۵ روزه کنید.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setCustomDaysByYear({})}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  onClick={() => setCustomDaysByYear(Object.fromEntries(
+                    retroResult.rows.map((row) => [row.year, Math.min(row.defaultDays, 365)]),
+                  ))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100 cursor-pointer"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>بازنشانی روزهای کارکرد (۳۶۵/۳۶۶)</span>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>۳۶۵ روز برای همه سال‌ها</span>
                 </button>
-              )}
+                {Object.keys(customDaysByYear).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomDaysByYear({})}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>بازنشانی روزهای پیش‌فرض (۳۶۵/۳۶۶)</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
