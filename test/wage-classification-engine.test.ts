@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateRetroactiveDifferential,
+  calculateWageAndSeniority,
   getBaseSeniority,
   getJobWage,
   OFFICIAL_CIRCULARS_1375_1404,
@@ -39,6 +40,38 @@ describe("wage classification engine — uploaded Excel reference snapshots", ()
     expect([1, 11, 12, 20].map((group) => getBaseSeniority(group, year1404!))).toEqual([
       94000, 96000, 96400, 99600,
     ]);
+  });
+
+  it("matches the Group 1 cumulative-seniority row across all ten service years in Sheet3", () => {
+    const expected = [
+      70000, 134400, 192360, 239017, 277430,
+      319837, 347776, 379627, 398260, 410781,
+    ];
+
+    const actual = expected.map((_, index) =>
+      Math.round(calculateWageAndSeniority({
+        group: 1,
+        hireYear: 1400 - index,
+        calcYear: 1401,
+        circulars: OFFICIAL_CIRCULARS_1375_1404,
+      }).cumulativeSeniority),
+    );
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("matches the first three Group 2 service-year values in Sheet3", () => {
+    const expected = [70200, 134876, 193184];
+    const actual = expected.map((_, index) =>
+      Math.round(calculateWageAndSeniority({
+        group: 2,
+        hireYear: 1400 - index,
+        calcYear: 1401,
+        circulars: OFFICIAL_CIRCULARS_1375_1404,
+      }).cumulativeSeniority),
+    );
+
+    expect(actual).toEqual(expected);
   });
 
   it("uses the 1.054 multiplier recorded for 1381 in the retroactive-difference workbook", () => {
