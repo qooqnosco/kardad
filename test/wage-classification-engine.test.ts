@@ -42,6 +42,18 @@ describe("wage classification engine — uploaded Excel reference snapshots", ()
     ]);
   });
 
+  it("preserves the engine's 1400 seniority progression that is supported by Sheet3's two-year matrix", () => {
+    const year1400 = OFFICIAL_CIRCULARS_1375_1404.find((item) => item.year === 1400);
+    expect(year1400).toBeDefined();
+
+    // Sheet1 records 47,667 / 47,867 / 48,067 for groups 5–7.
+    // The 2-year cells in Sheet3 instead align with the engine's
+    // continuous 200-Rial progression: 47,467 / 47,667 / 47,867.
+    expect([5, 6, 7, 8].map((group) => getBaseSeniority(group, year1400!))).toEqual([
+      47467, 47667, 47867, 48067,
+    ]);
+  });
+
   it("matches the first three service-year columns of the 1401 matrix for all 20 groups", () => {
     const expected = [
       [70000, 134400, 192360],
