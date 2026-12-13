@@ -51,7 +51,7 @@ export const OFFICIAL_CIRCULARS_1375_1404: readonly CircularYear[] = [
   { year: 1378, pct: 0.20,  fixed: 0,      minWage: 12061,   baseSenG1: 210,   step1_11: 0,   step12_20: 0 },
   { year: 1379, pct: 0.10,  fixed: 2000,   minWage: 15267,   baseSenG1: 380,   step1_11: 0,   step12_20: 0 },
   { year: 1380, pct: 0.05,  fixed: 2900,   minWage: 18930,   baseSenG1: 470,   step1_11: 0,   step12_20: 0 },
-  { year: 1381, pct: 0.045, fixed: 3500,   minWage: 23282,   baseSenG1: 580,   step1_11: 0,   step12_20: 0 },
+  { year: 1381, pct: 0.054, fixed: 3500,   minWage: 23282,   baseSenG1: 580,   step1_11: 0,   step12_20: 0 },
   { year: 1382, pct: 0.05,  fixed: 4000,   minWage: 28446,   baseSenG1: 710,   step1_11: 5,   step12_20: 10 },
   { year: 1383, pct: 0.00,  fixed: 7088,   minWage: 35534,   baseSenG1: 900,   step1_11: 5,   step12_20: 10 },
   { year: 1384, pct: 0.00,  fixed: 5330,   minWage: 40864,   baseSenG1: 1020,  step1_11: 5,   step12_20: 10 },
