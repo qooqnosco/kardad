@@ -806,6 +806,104 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     return c.json({ servicePeriodId, reviewStatus: "NEEDS_REVIEW" }, 201);
   });
 
+  app.patch("/api/wage-assessments/:assessmentId/pay-periods/:payPeriodId", async (c) => {
+    const user = await getSessionUser(c.env.DB, c.req.raw);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const roles = await getRoles(c.env.DB, user.id);
+    const assessmentId = c.req.param("assessmentId");
+    const payPeriodId = c.req.param("payPeriodId");
+    const access = await canAccessAssessment(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, true);
+    if ("error" in access) return c.json({ error: access.error }, access.status);
+
+    const bounded = await readJsonBody(c.req.raw);
+    if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+    const parsed = z.object({
+      paidDays: z.number().int().min(0).max(366).nullable().optional(),
+      jobWageRialHundredths: rialHundredthsSchema.nullable().optional(),
+      jobWageBasis: z.enum(["DAILY_RATE", "PERIOD_TOTAL"]).nullable().optional(),
+      seniorityWageRialHundredths: rialHundredthsSchema.nullable().optional(),
+      seniorityWageBasis: z.enum(["DAILY_RATE", "PERIOD_TOTAL"]).nullable().optional(),
+      baseWageRialHundredths: rialHundredthsSchema.nullable().optional(),
+      baseWageBasis: z.enum(["DAILY_RATE", "PERIOD_TOTAL"]).nullable().optional(),
+      grossPayRialHundredths: rialHundredthsSchema.nullable().optional(),
+      netPayRialHundredths: rialHundredthsSchema.nullable().optional(),
+      otherComponents: z.record(z.string(), z.unknown()).optional(),
+      deductions: z.record(z.string(), z.unknown()).optional(),
+    }).strict().superRefine((input, ctx) => {
+      if (Object.keys(input).length === 0) {
+        ctx.addIssue({ code: "custom", message: "At least one field must be provided." });
+      }
+    }).safeParse(bounded.body);
+    if (!parsed.success) return c.json({ error: "VALIDATION_FAILED", issues: parsed.error.issues }, 422);
+
+    const current = await c.env.DB.prepare(
+      `SELECT * FROM case_wage_pay_periods
+       WHERE id = ? AND assessment_id = ? LIMIT 1`,
+    ).bind(payPeriodId, assessmentId).first<Record<string, unknown>>();
+    if (!current) return c.json({ error: "PAY_PERIOD_NOT_FOUND" }, 404);
+
+    const value = <T>(key: string): T => Object.prototype.hasOwnProperty.call(parsed.data, key)
+      ? (parsed.data as Record<string, unknown>)[key] as T
+      : current[key] as T;
+    const paidDays = value<number | null>("paidDays");
+    const jobWage = value<number | null>("jobWageRialHundredths");
+    const jobBasis = value<string | null>("jobWageBasis");
+    const seniorityWage = value<number | null>("seniorityWageRialHundredths");
+    const seniorityBasis = value<string | null>("seniorityWageBasis");
+    const baseWage = value<number | null>("baseWageRialHundredths");
+    const baseBasis = value<string | null>("baseWageBasis");
+    const grossPay = value<number | null>("grossPayRialHundredths");
+    const netPay = value<number | null>("netPayRialHundredths");
+
+    const components = [
+      ["jobWageRialHundredths", jobWage, "jobWageBasis", jobBasis],
+      ["seniorityWageRialHundredths", seniorityWage, "seniorityWageBasis", seniorityBasis],
+      ["baseWageRialHundredths", baseWage, "baseWageBasis", baseBasis],
+    ] as const;
+    for (const [amountField, amount, basisField, basis] of components) {
+      if (amount !== null && basis === null) {
+        return c.json({ error: "WAGE_COMPONENT_BASIS_REQUIRED", field: basisField }, 422);
+      }
+      if (amount === null && basis !== null) {
+        return c.json({ error: "WAGE_COMPONENT_AMOUNT_REQUIRED", field: amountField }, 422);
+      }
+    }
+    if (baseBasis === "PERIOD_TOTAL" && (!paidDays || paidDays <= 0)) {
+      return c.json({ error: "PERIOD_TOTAL_REQUIRES_POSITIVE_PAID_DAYS" }, 422);
+    }
+    if (paidDays !== null && paidDays !== undefined &&
+        paidDays > inclusiveDayCount(String(current.period_start), String(current.period_end))) {
+      return c.json({ error: "PAID_DAYS_EXCEED_PERIOD" }, 422);
+    }
+
+    const otherComponents = value<Record<string, unknown>>("otherComponents");
+    const deductions = value<Record<string, unknown>>("deductions");
+    const now = new Date().toISOString();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE case_wage_pay_periods
+         SET paid_days = ?, job_wage_rial_hundredths = ?, job_wage_basis = ?,
+             seniority_wage_rial_hundredths = ?, seniority_wage_basis = ?,
+             base_wage_rial_hundredths = ?, base_wage_basis = ?,
+             gross_pay_rial_hundredths = ?, net_pay_rial_hundredths = ?,
+             other_components_json = ?, deductions_json = ?,
+             review_status = 'NEEDS_REVIEW', reviewed_by = NULL, reviewed_at = NULL
+         WHERE id = ? AND assessment_id = ?`,
+      ).bind(
+        paidDays ?? null, jobWage ?? null, jobBasis ?? null,
+        seniorityWage ?? null, seniorityBasis ?? null, baseWage ?? null,
+        baseBasis ?? null, grossPay ?? null, netPay ?? null,
+        JSON.stringify(otherComponents ?? {}), JSON.stringify(deductions ?? {}),
+        payPeriodId, assessmentId,
+      ),
+      auditStatement(c.env.DB, user.id, "CASE_WAGE_PAY_PERIOD_UPDATED",
+        "CASE_WAGE_PAY_PERIOD", payPeriodId,
+        { assessmentId, fields: Object.keys(parsed.data), reviewReset: true },
+        c.get("requestId"), now),
+    ]);
+    return c.json({ payPeriodId, reviewStatus: "NEEDS_REVIEW", updatedAt: now });
+  });
+
   app.patch("/api/wage-assessments/:assessmentId/pay-periods/:payPeriodId/review", async (c) => {
     const user = await getSessionUser(c.env.DB, c.req.raw);
     if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);

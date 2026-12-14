@@ -109,6 +109,43 @@ describe("case wage assessment input validation", () => {
     }).success).toBe(true);
   });
 
+  it("requires an explicit basis for each entered payslip wage component", () => {
+    expect(createWagePayPeriodSchema.safeParse({
+      evidenceId: id,
+      periodStart: "2020-01-01",
+      periodEnd: "2020-01-31",
+      paidDays: 31,
+      baseWageRialHundredths: 100000,
+    }).success).toBe(false);
+    expect(createWagePayPeriodSchema.safeParse({
+      evidenceId: id,
+      periodStart: "2020-01-01",
+      periodEnd: "2020-01-31",
+      paidDays: 31,
+      baseWageRialHundredths: 100000,
+      baseWageBasis: "PERIOD_TOTAL",
+    }).success).toBe(true);
+  });
+
+  it("requires paid days when a base wage is a period total", () => {
+    expect(createWagePayPeriodSchema.safeParse({
+      evidenceId: id,
+      periodStart: "2020-01-01",
+      periodEnd: "2020-01-31",
+      baseWageRialHundredths: 100000,
+      baseWageBasis: "PERIOD_TOTAL",
+    }).success).toBe(false);
+  });
+
+  it("does not allow an amount basis without its wage amount", () => {
+    expect(createWagePayPeriodSchema.safeParse({
+      evidenceId: id,
+      periodStart: "2020-01-01",
+      periodEnd: "2020-01-31",
+      jobWageBasis: "DAILY_RATE",
+    }).success).toBe(false);
+  });
+
   it("rejects social-security days above the inclusive calendar interval", () => {
     expect(createWageServicePeriodSchema.safeParse({
       evidenceId: id,
