@@ -772,6 +772,123 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     });
   });
 
+  app.get("/api/wage-assessments/:assessmentId/source-options", async (c) => {
+    const user = await getSessionUser(c.env.DB, c.req.raw);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const roles = await getRoles(c.env.DB, user.id);
+    const assessmentId = c.req.param("assessmentId");
+    const access = await canAccessAssessment(
+      c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, false,
+    );
+    if ("error" in access) return c.json({ error: access.error }, access.status);
+
+    const [employerVersions, nationalVersions] = await Promise.all([
+      c.env.DB.prepare(
+        `SELECT hv.id, hv.version_label, hv.effective_from, hv.effective_to, hv.status,
+                ewt.review_status AS table_review_status,
+                ewt.multiplier_decimal, ewt.base_salary_rial_hundredths,
+                ewt.content_sha256,
+                COALESCE(row_counts.row_count, 0) AS row_count
+         FROM handbook_versions hv
+         JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+         LEFT JOIN employer_wage_tables ewt ON ewt.handbook_version_id = hv.id
+         LEFT JOIN (
+           SELECT wage_table_id, COUNT(*) AS row_count
+           FROM employer_wage_table_rows
+           GROUP BY wage_table_id
+         ) row_counts ON row_counts.wage_table_id = ewt.id
+         WHERE catalog.employer_id = ?
+         ORDER BY hv.effective_from DESC, hv.version_label DESC`,
+      ).bind(access.assessment.employer_id).all<{
+        id: string;
+        version_label: string;
+        effective_from: string;
+        effective_to: string | null;
+        status: string;
+        table_review_status: string | null;
+        multiplier_decimal: string | null;
+        base_salary_rial_hundredths: number | null;
+        content_sha256: string | null;
+        row_count: number;
+      }>(),
+      c.env.DB.prepare(
+        `SELECT wsv.id, wsv.source_id, ws.title AS source_title,
+                ws.issuing_authority, ws.reference_number,
+                wsv.version_label, wsv.published_at, wsv.effective_from,
+                wsv.effective_to, wsv.source_document_id, sd.review_status AS source_document_review_status,
+                wsv.data_status, wsv.structured_data_json
+         FROM wage_source_versions wsv
+         JOIN wage_sources ws ON ws.id = wsv.source_id
+         LEFT JOIN documents sd ON sd.id = wsv.source_document_id
+         WHERE ws.source_type = 'NATIONAL_SCHEME'
+         ORDER BY wsv.effective_from DESC, wsv.version_label DESC`,
+      ).all<{
+        id: string;
+        source_id: string;
+        source_title: string;
+        issuing_authority: string | null;
+        reference_number: string | null;
+        version_label: string;
+        published_at: string | null;
+        effective_from: string;
+        effective_to: string | null;
+        source_document_id: string | null;
+        source_document_review_status: string | null;
+        data_status: string;
+        structured_data_json: string;
+      }>(),
+    ]);
+
+    const nationalOptions = (nationalVersions.results ?? []).map((version) => {
+      let parsed: ReturnType<typeof parseNationalWageSource>;
+      try {
+        parsed = parseNationalWageSource(JSON.parse(version.structured_data_json));
+      } catch {
+        parsed = { ok: false, issues: ["structured_data_json is not valid JSON"] };
+      }
+      return {
+        id: version.id,
+        sourceId: version.source_id,
+        sourceTitle: version.source_title,
+        issuingAuthority: version.issuing_authority,
+        referenceNumber: version.reference_number,
+        versionLabel: version.version_label,
+        publishedAt: version.published_at,
+        effectiveFrom: version.effective_from,
+        effectiveTo: version.effective_to,
+        sourceDocumentId: version.source_document_id,
+        sourceDocumentReviewStatus: version.source_document_review_status,
+        dataStatus: version.data_status,
+        schemaValid: parsed.ok,
+        annualYears: parsed.ok ? parsed.data.annualRules.map((rule) => rule.jalaliYear) : [],
+        schemaIssues: parsed.ok ? [] : parsed.issues.slice(0, 8),
+        calculationReady: version.data_status === "VERIFIED" && parsed.ok &&
+          version.source_document_review_status === "VERIFIED",
+      };
+    });
+
+    return c.json({
+      employerVersions: (employerVersions.results ?? []).map((version) => ({
+        id: version.id,
+        versionLabel: version.version_label,
+        effectiveFrom: version.effective_from,
+        effectiveTo: version.effective_to,
+        status: version.status,
+        tableReviewStatus: version.table_review_status,
+        multiplierDecimal: version.multiplier_decimal,
+        baseSalaryRialHundredths: version.base_salary_rial_hundredths,
+        contentSha256: version.content_sha256,
+        rowCount: version.row_count,
+        calculationReady: version.status === "APPROVED" &&
+          version.table_review_status === "VERIFIED" &&
+          Boolean(version.multiplier_decimal) &&
+          version.base_salary_rial_hundredths !== null &&
+          version.base_salary_rial_hundredths > 0,
+      })),
+      nationalVersions: nationalOptions,
+    });
+  });
+
   app.post("/api/wage-assessments/:assessmentId/periods", async (c) => {
     const user = await getSessionUser(c.env.DB, c.req.raw);
     if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
@@ -1664,21 +1781,28 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         const sourceVersionId = String(row.national_scheme_version_id);
         const source = await c.env.DB.prepare(
           `SELECT wsv.data_status, wsv.structured_data_json, wsv.effective_from, wsv.effective_to,
+                  wsv.source_document_id, source_document.review_status AS source_document_review_status,
                   ws.source_type
            FROM wage_source_versions wsv
            JOIN wage_sources ws ON ws.id = wsv.source_id
+           LEFT JOIN documents source_document ON source_document.id = wsv.source_document_id
            WHERE wsv.id = ? LIMIT 1`,
         ).bind(sourceVersionId).first<{
           data_status: string;
           structured_data_json: string | null;
           effective_from: string;
           effective_to: string | null;
+          source_document_id: string | null;
+          source_document_review_status: string | null;
           source_type: string;
         }>();
         if (!source || source.source_type !== "NATIONAL_SCHEME" ||
             source.data_status !== "VERIFIED") {
           blockers.push(`NATIONAL_SOURCE_NOT_VERIFIED:${String(row.id)}`);
           continue;
+        }
+        if (!source.source_document_id || source.source_document_review_status !== "VERIFIED") {
+          blockers.push(`NATIONAL_SOURCE_DOCUMENT_NOT_VERIFIED:${String(row.id)}`);
         }
         if (source.effective_from > String(row.period_start) ||
             (source.effective_to !== null &&
