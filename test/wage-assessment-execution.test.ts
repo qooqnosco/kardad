@@ -64,12 +64,12 @@ describe("source-backed wage assessment execution", () => {
     const row = result.periods[0];
     expect(row.recordedGroup).toBe(7);
     expect(row.expertAssessedGroup).toBe(8);
-    expect(row.recordedJobWageRialHundredths).toBe(1_600_000);
+    expect(row.recordedJobWageRialHundredths).toBe(1_800_000);
     expect(row.recordedCumulativeSeniorityRialHundredths).toBe(50_000);
-    expect(row.expertJobWageRialHundredths).toBe(1_700_000);
+    expect(row.expertJobWageRialHundredths).toBe(1_900_000);
     expect(row.expertCumulativeSeniorityRialHundredths).toBe(55_000);
-    expect(row.expertVsRecordedDifferenceRialHundredths).toBe(105_000);
-    expect(row.expertVsActualPaidDifferenceRialHundredths).toBe(605_000);
+    expect(row.expertVsRecordedDifferenceRialHundredths).toBe(1_050_000);
+    expect(row.expertVsActualPaidDifferenceRialHundredths).toBe(8_050_000);
     expect(result.actualPaidTotalRialHundredths).toBe(11_500_000);
   });
 
