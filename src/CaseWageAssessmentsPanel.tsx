@@ -541,6 +541,16 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                   <button className="secondary-button action-check-readiness" type="button" onClick={() => void checkReadiness(assessment.id)} disabled={readiness?.loading}>
                     {readiness?.loading ? "در حال بررسی..." : "بررسی آمادگی ورودی‌ها"}
                   </button>
+                  {canWrite && !readOnly && (
+                    <button
+                      className="primary-button action-run-wage-calculation"
+                      type="button"
+                      onClick={() => void runCalculation(assessment.id)}
+                      disabled={calculation?.loading || !readiness?.result?.dataReady || !readiness.result.calculationExecutionAvailable || Boolean(calculation?.results)}
+                    >
+                      {calculation?.loading ? "در حال محاسبه..." : calculation?.results ? "محاسبه ثبت شده" : "اجرای محاسبه دو مسیر"}
+                    </button>
+                  )}
                 </div>
                 {employmentByAssessment[assessment.id]?.error && (
                   <div className="form-error inline-error" role="alert">{employmentByAssessment[assessment.id]?.error}</div>
