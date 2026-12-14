@@ -140,6 +140,18 @@ function translateBlocker(code: string): string {
     case "SERVICE_EVIDENCE_NOT_VERIFIED": return `سند مادر ردیف بیمه ${track ?? ""} تأییدشده نیست.`;
     case "SERVICE_PERIOD_NOT_LINKED_TO_EMPLOYMENT": return "یکی از ردیف‌های سوابق بیمه به دوره اشتغال مربوط متصل نشده است.";
     case "SERVICE_PERIOD_JALALI_YEAR_UNRESOLVED": return "سال شمسی یکی از ردیف‌های سابقه بیمه قابل تشخیص نیست.";
+    case "SERVICE_PERIOD_CROSSES_JALALI_YEAR": return "ردیف سابقه بیمه از مرز سال شمسی عبور می‌کند؛ آن را به دو ردیف تقسیم و روزهای بیمه‌شده هر سال را جدا ثبت کنید.";
+    case "GROUP_TIMELINE_GAP":
+    case "GROUP_TIMELINE_DOES_NOT_COVER_YEAR": return `تاریخچه گروه و نسخه منبع در سال ${detail ?? ""} تمام دوره اشتغال را پوشش نمی‌دهد.`;
+    case "GROUP_TIMELINE_OVERLAP": return "بازه‌های گروه‌بندی در تاریخچه اشتغال هم‌پوشانی دارند.";
+    case "MULTIPLE_OR_MISSING_EMPLOYMENT_PERIODS_REQUIRE_REVIEW": return "این نسخه برای اجرای خودکار به یک دوره اشتغال پیوسته و تأییدشده نیاز دارد.";
+    case "PRE_1386_EMPLOYER_TABLE_TIMELINE_REQUIRES_LEGAL_REVIEW": return "استخدام پیش از سال ۱۳۸۶ به بررسی جداگانه قواعد کف مزد نیاز دارد.";
+    case "EMPLOYER_CIRCULAR_MISSING": return `بخشنامه افزایش مزد سال ${track ?? ""} در منابع معتبر سامانه ثبت نشده است.`;
+    case "EMPLOYER_SOURCE_DOCUMENT_NOT_VERIFIED": return "سند مبنای نسخه دفترچه کارفرما تأیید نشده است.";
+    case "EMPLOYER_WAGE_TABLE_UNIT_INVALID": return "واحد یا مقیاس جدول مزد کارفرما با ریال روزانه سازگار نیست.";
+    case "NATIONAL_SOURCE_YEAR_MISSING": return `قاعده سال ${track ?? ""} در نسخه منبع کشوری وجود ندارد.`;
+    case "NATIONAL_1399_H1_SOURCE_MISSING": return "جدول مزد ویژه سه‌ماهه اول ۱۳۹۹ در منبع کشوری کامل نیست.";
+    case "ASSESSMENT_HAS_CALCULATION_RUNS_CREATE_REVISION": return "برای جلوگیری از تغییر نتیجه قبلی، محاسبه جدید باید در نسخه بازنگری‌شده ارزیابی انجام شود.";
     case "SERVICE_PERIOD_NOT_COVERED_BY_TRACK": return `یکی از ردیف‌های بیمه در ${trackLabels[track] ?? "مسیر مربوط"} بازه گروه‌بندی معتبر ندارد.`;
     case "INTRA_YEAR_TRACK_CHANGE": return `تغییر گروه یا نسخه منبع در میانه سال ${detail ?? ""} رخ داده است؛ این وضعیت هنوز به محاسبه روزشمار نیاز دارد.`;
     case "EMPLOYER_SOURCE_NOT_VERIFIED": return "نسخه دفترچه یا جدول مزد کارفرما تأیید نهایی نشده است.";
