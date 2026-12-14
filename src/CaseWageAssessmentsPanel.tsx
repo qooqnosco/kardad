@@ -36,6 +36,50 @@ type Readiness = {
 
 type ReadinessState = { loading: boolean; result?: Readiness; error?: string };
 
+type EmploymentPeriod = {
+  id: string;
+  start_date: string;
+  end_date: string | null;
+  position_title: string | null;
+  recorded_job_group: number | null;
+  contract_reference: string | null;
+  evidence_status: "NEEDS_REVIEW" | "VERIFIED" | "REJECTED";
+  evidence_reviewed_at: string | null;
+};
+
+type EmploymentState = {
+  loading: boolean;
+  loaded: boolean;
+  periods: EmploymentPeriod[];
+  error?: string;
+};
+
+type EmploymentDraft = {
+  startDate: string;
+  endDate: string;
+  positionTitle: string;
+  recordedJobGroup: string;
+  contractReference: string;
+  notes: string;
+};
+
+function emptyEmploymentDraft(): EmploymentDraft {
+  return {
+    startDate: "",
+    endDate: "",
+    positionTitle: "",
+    recordedJobGroup: "",
+    contractReference: "",
+    notes: "",
+  };
+}
+
+function employmentStatusLabel(status: EmploymentPeriod["evidence_status"]): string {
+  if (status === "VERIFIED") return "تأییدشده";
+  if (status === "REJECTED") return "ردشده";
+  return "نیازمند بازبینی";
+}
+
 type Props = {
   caseId: string;
   parties: CasePartyLink[];
@@ -97,6 +141,9 @@ async function readError(response: Response, fallback: string): Promise<string> 
       WORKER_NOT_IN_CASE: "کارگر به این پرونده متصل نشده است.",
       EMPLOYER_NOT_LINKED_TO_CASE_OR_WORKER: "کارفرما به پرونده یا سابقه اشتغال کارگر متصل نیست.",
       CASE_READ_ONLY: "پرونده بسته یا نهایی شده و امکان تغییر ندارد.",
+      EMPLOYMENT_PERIOD_OVERLAP: "بازه با یکی از سوابق اشتغال همین کارگر و کارفرما هم‌پوشانی دارد.",
+      EMPLOYMENT_PERIOD_NOT_FOUND: "دوره اشتغال پیدا نشد.",
+      VERIFIED_EMPLOYMENT_ORDER_REQUIRED: "برای تأیید این دوره، حکم یا قراردادِ تأییدشده‌ای که تمام بازه را پوشش دهد لازم است.",
     };
     return body.error ? errors[body.error] ?? fallback : fallback;
   } catch {
@@ -114,6 +161,10 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
   const [employerId, setEmployerId] = useState("");
   const [assessmentDate, setAssessmentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [readinessByAssessment, setReadinessByAssessment] = useState<Record<string, ReadinessState>>({});
+  const [employmentByAssessment, setEmploymentByAssessment] = useState<Record<string, EmploymentState>>({});
+  const [employmentDrafts, setEmploymentDrafts] = useState<Record<string, EmploymentDraft>>({});
+  const [savingEmploymentByAssessment, setSavingEmploymentByAssessment] = useState<Record<string, boolean>>({});
+  const [employmentFeedbackByAssessment, setEmploymentFeedbackByAssessment] = useState<Record<string, string>>({});
 
   const workerOptions = Array.from(new Map<string, CasePartyLink>(
     parties.filter((party) => party.worker_id).map((party): [string, CasePartyLink] => [party.worker_id!, party]),
@@ -172,6 +223,100 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
       setError(caught instanceof Error ? caught.message : "ایجاد ارزیابی مزد انجام نشد.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function loadEmploymentPeriods(assessmentId: string): Promise<void> {
+    setEmploymentByAssessment((current) => ({
+      ...current,
+      [assessmentId]: { loading: true, loaded: current[assessmentId]?.loaded ?? false, periods: current[assessmentId]?.periods ?? [] },
+    }));
+    try {
+      const response = await fetch(`/api/wage-assessments/${encodeURIComponent(assessmentId)}`, { credentials: "same-origin" });
+      if (!response.ok) throw new Error(await readError(response, "دریافت سوابق اشتغال ناموفق بود."));
+      const body = await response.json() as { employmentPeriods?: EmploymentPeriod[] };
+      setEmploymentByAssessment((current) => ({
+        ...current,
+        [assessmentId]: { loading: false, loaded: true, periods: body.employmentPeriods ?? [] },
+      }));
+    } catch (caught) {
+      setEmploymentByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          loading: false,
+          loaded: current[assessmentId]?.loaded ?? false,
+          periods: current[assessmentId]?.periods ?? [],
+          error: caught instanceof Error ? caught.message : "دریافت سوابق اشتغال ناموفق بود.",
+        },
+      }));
+    }
+  }
+
+  function updateEmploymentDraft(assessmentId: string, changes: Partial<EmploymentDraft>): void {
+    setEmploymentDrafts((current) => ({
+      ...current,
+      [assessmentId]: { ...emptyEmploymentDraft(), ...current[assessmentId], ...changes },
+    }));
+  }
+
+  async function createEmploymentPeriod(
+    assessmentId: string,
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    const draft = { ...emptyEmploymentDraft(), ...employmentDrafts[assessmentId] };
+    const groupText = draft.recordedJobGroup.trim();
+    const recordedJobGroup = groupText ? Number(groupText) : null;
+    if (!draft.startDate || (groupText && (!Number.isInteger(recordedJobGroup) || recordedJobGroup! < 1 || recordedJobGroup! > 20))) {
+      setEmploymentByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          loading: false,
+          loaded: current[assessmentId]?.loaded ?? true,
+          periods: current[assessmentId]?.periods ?? [],
+          error: "تاریخ شروع و گروه شغلی معتبر (در صورت ثبت) را کنترل کنید.",
+        },
+      }));
+      return;
+    }
+    setSavingEmploymentByAssessment((current) => ({ ...current, [assessmentId]: true }));
+    setEmploymentFeedbackByAssessment((current) => ({ ...current, [assessmentId]: "" }));
+    try {
+      const response = await fetch(
+        `/api/wage-assessments/${encodeURIComponent(assessmentId)}/employment-periods`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            startDate: draft.startDate,
+            endDate: draft.endDate || null,
+            positionTitle: draft.positionTitle.trim() || null,
+            recordedJobGroup,
+            contractReference: draft.contractReference.trim() || null,
+            notes: draft.notes.trim() || null,
+          }),
+        },
+      );
+      if (!response.ok) throw new Error(await readError(response, "ثبت دوره اشتغال انجام نشد."));
+      setEmploymentFeedbackByAssessment((current) => ({
+        ...current,
+        [assessmentId]: "دوره اشتغال ثبت شد و تا بررسی حکم/قرارداد، نیازمند بازبینی باقی می‌ماند.",
+      }));
+      setEmploymentDrafts((current) => ({ ...current, [assessmentId]: emptyEmploymentDraft() }));
+      await loadEmploymentPeriods(assessmentId);
+    } catch (caught) {
+      setEmploymentByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          loading: false,
+          loaded: current[assessmentId]?.loaded ?? true,
+          periods: current[assessmentId]?.periods ?? [],
+          error: caught instanceof Error ? caught.message : "ثبت دوره اشتغال انجام نشد.",
+        },
+      }));
+    } finally {
+      setSavingEmploymentByAssessment((current) => ({ ...current, [assessmentId]: false }));
     }
   }
 
@@ -248,11 +393,84 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                   <span className={`question-status question-${assessment.status.toLowerCase()}`}>{statusLabels[assessment.status] ?? "وضعیت نامشخص"}</span>
                 </div>
                 <p className="question-text">نسخه {assessment.revision_number} · تاریخ ارزیابی: {assessment.assessment_date}</p>
-                <div className="form-actions">
+                <div className="form-actions assessment-actions">
+                  <button className="secondary-button action-manage-employment" type="button" onClick={() => void loadEmploymentPeriods(assessment.id)} disabled={employmentByAssessment[assessment.id]?.loading}>
+                    {employmentByAssessment[assessment.id]?.loading ? "در حال دریافت..." : employmentByAssessment[assessment.id]?.loaded ? "به‌روزرسانی سوابق اشتغال" : "مدیریت سوابق اشتغال"}
+                  </button>
                   <button className="secondary-button action-check-readiness" type="button" onClick={() => void checkReadiness(assessment.id)} disabled={readiness?.loading}>
                     {readiness?.loading ? "در حال بررسی..." : "بررسی آمادگی ورودی‌ها"}
                   </button>
                 </div>
+                {employmentByAssessment[assessment.id]?.error && (
+                  <div className="form-error inline-error" role="alert">{employmentByAssessment[assessment.id]?.error}</div>
+                )}
+                {employmentFeedbackByAssessment[assessment.id] && (
+                  <div className="form-success" role="status">{employmentFeedbackByAssessment[assessment.id]}</div>
+                )}
+                {employmentByAssessment[assessment.id]?.loaded && (
+                  <div className="employment-history-editor">
+                    <div className="employment-history-heading">
+                      <strong>سوابق اشتغال این کارگر نزد کارفرما</strong>
+                      <span>{employmentByAssessment[assessment.id]?.periods.length.toLocaleString("fa-IR")} بازه</span>
+                    </div>
+                    {employmentByAssessment[assessment.id]?.periods.length ? (
+                      <div className="employment-period-list">
+                        {employmentByAssessment[assessment.id]!.periods.map((period) => (
+                          <div className="employment-period-row" key={period.id}>
+                            <div>
+                              <strong>{period.position_title || "عنوان شغلی ثبت نشده"}</strong>
+                              <span>گروه ثبت‌شده: {period.recorded_job_group?.toLocaleString("fa-IR") ?? "ثبت نشده"}</span>
+                              <span>{period.start_date} تا {period.end_date ?? "ادامه دارد"}</span>
+                              {period.contract_reference && <span>مرجع: {period.contract_reference}</span>}
+                            </div>
+                            <span className={`employment-review-status employment-review-${period.evidence_status.toLowerCase()}`}>
+                              {employmentStatusLabel(period.evidence_status)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="privacy-note">هنوز دوره اشتغالی برای این ارزیابی ثبت نشده است.</p>
+                    )}
+                    {canWrite && !readOnly && (
+                      <form className="employment-period-form" onSubmit={(event) => void createEmploymentPeriod(assessment.id, event)}>
+                        <h3>افزودن بازه اشتغال</h3>
+                        <div className="party-form-grid">
+                          <div className="field">
+                            <label htmlFor={`employment-start-${assessment.id}`}>تاریخ شروع</label>
+                            <input id={`employment-start-${assessment.id}`} type="date" value={employmentDrafts[assessment.id]?.startDate ?? ""} onChange={(event) => updateEmploymentDraft(assessment.id, { startDate: event.target.value })} required />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`employment-end-${assessment.id}`}>تاریخ پایان (اختیاری)</label>
+                            <input id={`employment-end-${assessment.id}`} type="date" value={employmentDrafts[assessment.id]?.endDate ?? ""} onChange={(event) => updateEmploymentDraft(assessment.id, { endDate: event.target.value })} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`employment-title-${assessment.id}`}>عنوان شغلی</label>
+                            <input id={`employment-title-${assessment.id}`} maxLength={300} value={employmentDrafts[assessment.id]?.positionTitle ?? ""} onChange={(event) => updateEmploymentDraft(assessment.id, { positionTitle: event.target.value })} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`employment-group-${assessment.id}`}>گروه ثبت‌شده کارفرما</label>
+                            <input id={`employment-group-${assessment.id}`} type="number" min="1" max="20" step="1" value={employmentDrafts[assessment.id]?.recordedJobGroup ?? ""} onChange={(event) => updateEmploymentDraft(assessment.id, { recordedJobGroup: event.target.value })} />
+                          </div>
+                          <div className="field field-wide">
+                            <label htmlFor={`employment-contract-${assessment.id}`}>شماره حکم یا قرارداد</label>
+                            <input id={`employment-contract-${assessment.id}`} maxLength={200} value={employmentDrafts[assessment.id]?.contractReference ?? ""} onChange={(event) => updateEmploymentDraft(assessment.id, { contractReference: event.target.value })} />
+                          </div>
+                          <div className="field field-wide">
+                            <label htmlFor={`employment-notes-${assessment.id}`}>توضیحات</label>
+                            <textarea id={`employment-notes-${assessment.id}`} rows={2} maxLength={5000} value={employmentDrafts[assessment.id]?.notes ?? ""} onChange={(event) => updateEmploymentDraft(assessment.id, { notes: event.target.value })} />
+                          </div>
+                        </div>
+                        <div className="form-actions">
+                          <button className="primary-button" type="submit" disabled={savingEmploymentByAssessment[assessment.id] || !employmentDrafts[assessment.id]?.startDate}>
+                            {savingEmploymentByAssessment[assessment.id] ? "در حال ثبت..." : "ثبت دوره اشتغال"}
+                          </button>
+                        </div>
+                        <p className="privacy-note">ثبت این اطلاعات به‌تنهایی اثبات سابقه نیست. تا زمانی که حکم یا قراردادِ دارای بازه کامل به ارزیابی پیوند نخورده و تأیید نشده باشد، دوره برای محاسبه قابل اتکا نخواهد بود.</p>
+                      </form>
+                    )}
+                  </div>
+                )}
                 {readiness?.error && <div className="form-error inline-error" role="alert">{readiness.error}</div>}
                 {readiness?.result && (
                   <div className="response-panel" role="status">

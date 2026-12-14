@@ -516,6 +516,11 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
           input.recordedJobGroup ?? null, input.contractReference ?? null,
           input.notes ?? null, now, now,
         ),
+        c.env.DB.prepare(
+          `INSERT INTO case_assessment_employment_periods
+           (assessment_id, employment_period_id, linked_by, linked_at)
+           VALUES (?, ?, ?, ?)`,
+        ).bind(assessmentId, employmentPeriodId, user.id, now),
         auditStatement(c.env.DB, user.id, "ASSESSMENT_EMPLOYMENT_PERIOD_CREATED",
           "EMPLOYMENT_PERIOD", employmentPeriodId,
           { assessmentId, workerId: access.assessment.worker_id, employerId: access.assessment.employer_id, startDate: input.startDate, endDate: input.endDate ?? null },
@@ -544,8 +549,13 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       `SELECT id, start_date, end_date, position_title, recorded_job_group,
               contract_reference, notes, evidence_status
        FROM employment_periods
-       WHERE id = ? AND worker_id = ? AND employer_id = ? LIMIT 1`,
-    ).bind(employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id)
+       WHERE id = ? AND worker_id = ? AND employer_id = ?
+         AND EXISTS (
+           SELECT 1 FROM case_assessment_employment_periods cap
+           WHERE cap.assessment_id = ? AND cap.employment_period_id = employment_periods.id
+         )
+       LIMIT 1`,
+    ).bind(employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id, assessmentId)
       .first<{
         id: string; start_date: string; end_date: string | null; position_title: string | null;
         recorded_job_group: number | null; contract_reference: string | null;
@@ -594,11 +604,15 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
            evidence_reviewed_by = CASE WHEN ? = 1 THEN NULL ELSE evidence_reviewed_by END,
            evidence_reviewed_at = CASE WHEN ? = 1 THEN NULL ELSE evidence_reviewed_at END,
            updated_at = ?
-       WHERE id = ? AND worker_id = ? AND employer_id = ?`,
+       WHERE id = ? AND worker_id = ? AND employer_id = ?
+         AND EXISTS (
+           SELECT 1 FROM case_assessment_employment_periods cap
+           WHERE cap.assessment_id = ? AND cap.employment_period_id = employment_periods.id
+         )`,
     ).bind(
       startDate, endDate, positionTitle, recordedJobGroup, contractReference, notes,
       changed ? 1 : 0, changed ? 1 : 0, changed ? 1 : 0, now,
-      employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id,
+      employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id, assessmentId,
     ));
     statements.push(auditStatement(c.env.DB, user.id, "ASSESSMENT_EMPLOYMENT_PERIOD_UPDATED",
       "EMPLOYMENT_PERIOD", employmentPeriodId,
@@ -630,8 +644,13 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     const period = await c.env.DB.prepare(
       `SELECT id, start_date, end_date, evidence_status
        FROM employment_periods
-       WHERE id = ? AND worker_id = ? AND employer_id = ? LIMIT 1`,
-    ).bind(employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id)
+       WHERE id = ? AND worker_id = ? AND employer_id = ?
+         AND EXISTS (
+           SELECT 1 FROM case_assessment_employment_periods cap
+           WHERE cap.assessment_id = ? AND cap.employment_period_id = employment_periods.id
+         )
+       LIMIT 1`,
+    ).bind(employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id, assessmentId)
       .first<{ id: string; start_date: string; end_date: string | null; evidence_status: string }>();
     if (!period) return c.json({ error: "EMPLOYMENT_PERIOD_NOT_FOUND" }, 404);
 
@@ -639,7 +658,7 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     if (parsed.data.evidenceStatus === "VERIFIED") {
       const orderEvidence = await c.env.DB.prepare(
         `SELECT id FROM case_wage_assessment_evidence
-         WHERE assessment_id = ? AND evidence_role = 'EMPLOYMENT_ORDER' AND review_status = 'VERIFIED'
+         WHERE assessment_id = ? AND evidence_role IN ('EMPLOYMENT_ORDER', 'CONTRACT') AND review_status = 'VERIFIED'
            AND (period_start IS NULL OR period_start <= ?)
            AND (
              ( ? IS NULL AND period_end IS NULL )
@@ -674,12 +693,16 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     statements.push(c.env.DB.prepare(
       `UPDATE employment_periods
        SET evidence_status = ?, evidence_reviewed_by = ?, evidence_reviewed_at = ?, updated_at = ?
-       WHERE id = ? AND worker_id = ? AND employer_id = ?`,
+       WHERE id = ? AND worker_id = ? AND employer_id = ?
+         AND EXISTS (
+           SELECT 1 FROM case_assessment_employment_periods cap
+           WHERE cap.assessment_id = ? AND cap.employment_period_id = employment_periods.id
+         )`,
     ).bind(
       parsed.data.evidenceStatus,
       parsed.data.evidenceStatus === "NEEDS_REVIEW" ? null : user.id,
       parsed.data.evidenceStatus === "NEEDS_REVIEW" ? null : now,
-      now, employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id,
+      now, employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id, assessmentId,
     ));
     statements.push(auditStatement(c.env.DB, user.id, "ASSESSMENT_EMPLOYMENT_PERIOD_REVIEWED",
       "EMPLOYMENT_PERIOD", employmentPeriodId,
@@ -724,8 +747,12 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         "SELECT id, calculation_track, algorithm_version, status, result_snapshot_json, created_at, finalized_at FROM calculation_runs WHERE assessment_id = ? ORDER BY created_at DESC",
       ).bind(assessmentId).all(),
       c.env.DB.prepare(
-        "SELECT * FROM employment_periods WHERE worker_id = ? AND employer_id = ? ORDER BY start_date, created_at",
-      ).bind(access.assessment.worker_id, access.assessment.employer_id).all(),
+        `SELECT ep.*
+         FROM employment_periods ep
+         JOIN case_assessment_employment_periods cap ON cap.employment_period_id = ep.id
+         WHERE cap.assessment_id = ? AND ep.worker_id = ? AND ep.employer_id = ?
+         ORDER BY ep.start_date, ep.created_at`,
+      ).bind(assessmentId, access.assessment.worker_id, access.assessment.employer_id).all(),
     ]);
     return c.json({
       assessment,
@@ -826,6 +853,12 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
           input.calculationTrack === "NATIONAL_SCHEME" ? input.sourceVersionId : null,
           input.rationale ?? null, now,
         ),
+        c.env.DB.prepare(
+          `INSERT INTO case_assessment_employment_periods
+           (assessment_id, employment_period_id, linked_by, linked_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(assessment_id, employment_period_id) DO NOTHING`,
+        ).bind(assessmentId, input.employmentPeriodId, user.id, now),
         auditStatement(c.env.DB, user.id, "CASE_WAGE_ASSESSMENT_PERIOD_CREATED",
           "CASE_WAGE_ASSESSMENT_PERIOD", periodId,
           { assessmentId, calculationTrack: input.calculationTrack, periodStart: input.periodStart, periodEnd: input.periodEnd ?? null },
@@ -1083,6 +1116,12 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
           input.jobTitleSnapshot ?? null, input.jobGroupSnapshot ?? null,
           input.sourcePage ?? null, now,
         ),
+        c.env.DB.prepare(
+          `INSERT INTO case_assessment_employment_periods
+           (assessment_id, employment_period_id, linked_by, linked_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(assessment_id, employment_period_id) DO NOTHING`,
+        ).bind(assessmentId, input.employmentPeriodId, user.id, now),
         auditStatement(c.env.DB, user.id, "CASE_WAGE_SERVICE_PERIOD_CREATED",
           "CASE_WAGE_SERVICE_PERIOD", servicePeriodId,
           { assessmentId, evidenceId: input.evidenceId, periodStart: input.periodStart, periodEnd: input.periodEnd, insuredDays: input.insuredDays },
@@ -1285,6 +1324,12 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       c.env.DB.prepare(
         "UPDATE case_wage_service_periods SET employment_period_id = ? WHERE id = ? AND assessment_id = ?",
       ).bind(employment.id, servicePeriodId, assessmentId),
+      c.env.DB.prepare(
+        `INSERT INTO case_assessment_employment_periods
+         (assessment_id, employment_period_id, linked_by, linked_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(assessment_id, employment_period_id) DO NOTHING`,
+      ).bind(assessmentId, employment.id, user.id, now),
       auditStatement(c.env.DB, user.id, "CASE_WAGE_SERVICE_PERIOD_LINKED_TO_EMPLOYMENT",
         "CASE_WAGE_SERVICE_PERIOD", servicePeriodId,
         { assessmentId, employmentPeriodId: employment.id },
@@ -1365,10 +1410,15 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     const evidence = await c.env.DB.prepare(
       "SELECT evidence_role, review_status FROM case_wage_assessment_evidence WHERE assessment_id = ?",
     ).bind(assessmentId).all<{ evidence_role: string; review_status: string }>();
-    for (const role of ["PAYSLIP", "EMPLOYMENT_ORDER", "SOCIAL_SECURITY_HISTORY"]) {
+    for (const role of ["PAYSLIP", "SOCIAL_SECURITY_HISTORY"]) {
       if (!(evidence.results ?? []).some((row) => row.evidence_role === role && row.review_status === "VERIFIED")) {
         blockers.push(`MISSING_VERIFIED_EVIDENCE:${role}`);
       }
+    }
+    if (!(evidence.results ?? []).some((row) =>
+      ["EMPLOYMENT_ORDER", "CONTRACT"].includes(row.evidence_role) && row.review_status === "VERIFIED",
+    )) {
+      blockers.push("MISSING_VERIFIED_EVIDENCE:EMPLOYMENT_ORDER");
     }
     const linkedEmployment = await c.env.DB.prepare(
       `SELECT DISTINCT ep.id, ep.evidence_status,
@@ -1379,10 +1429,13 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
                   ON ae.id = epe.assessment_evidence_id
                 WHERE epe.employment_period_id = ep.id
                   AND epe.invalidated_at IS NULL
+                  AND ae.assessment_id = cap.assessment_id
                   AND ae.review_status = 'VERIFIED'
               ) AS has_verified_order_link
        FROM employment_periods ep
-       WHERE ep.worker_id = ? AND ep.employer_id = ?
+       JOIN case_assessment_employment_periods cap ON cap.employment_period_id = ep.id
+       WHERE cap.assessment_id = ?
+         AND ep.worker_id = ? AND ep.employer_id = ?
          AND ep.id IN (
            SELECT employment_period_id FROM case_wage_assessment_periods
            WHERE assessment_id = ? AND employment_period_id IS NOT NULL
@@ -1391,7 +1444,7 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
            WHERE assessment_id = ? AND employment_period_id IS NOT NULL
          )`,
     ).bind(
-      access.assessment.worker_id, access.assessment.employer_id, assessmentId, assessmentId,
+      assessmentId, access.assessment.worker_id, access.assessment.employer_id, assessmentId, assessmentId,
     ).all<{ id: string; evidence_status: string; has_verified_order_link: number }>();
     for (const period of linkedEmployment.results ?? []) {
       if (period.evidence_status !== "VERIFIED") {

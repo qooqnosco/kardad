@@ -1049,6 +1049,45 @@ h1 {
 .party-birth-date-field { max-width: 300px; }
 .assessment-blocker-list { margin: 8px 0 0; padding-inline-start: 22px; color: var(--ink-secondary); font-size: 13px; line-height: 1.9; }
 .case-wage-assessment-section { margin-top: 20px; }
+.assessment-actions { flex-wrap: wrap; }
+.employment-history-editor {
+  margin-top: 14px;
+  padding: 15px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+  background: var(--bg-subtle);
+}
+.employment-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.employment-history-heading span { color: var(--ink-muted); font-size: 12px; font-weight: 600; }
+.employment-period-list { display: flex; flex-direction: column; gap: 9px; margin-top: 11px; }
+.employment-period-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+.employment-period-row > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.employment-period-row strong { color: var(--ink-primary); font-size: 13.5px; }
+.employment-period-row > div > span { color: var(--ink-secondary); font-size: 12.5px; line-height: 1.65; }
+.employment-review-status { flex: 0 0 auto; padding: 3px 8px; border-radius: 8px; background: var(--bg-subtle); color: var(--ink-muted); font-size: 11.5px; }
+.employment-review-verified { color: #166534; background: #dcfce7; }
+.employment-review-rejected { color: #991b1b; background: #fee2e2; }
+.employment-period-form { margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--border-subtle); }
+.employment-period-form h3 { margin: 0 0 12px; color: var(--ink-primary); font-size: 13.5px; font-weight: 800; }
+.employment-period-form .form-actions { margin-top: 12px; }
+
 
 .party-form-grid select,
 .admin-invite-form select,
