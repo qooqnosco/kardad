@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { PASSWORD_ITERATIONS } from "./auth-constants";
 import { z } from "zod";
 import { normalizeEmployerNameForDuplicateDetection } from "./employer-workbook";
+import { registerCaseWageAssessmentRoutes } from "./case-wage-assessments";
 import {
   checkLoginLimit,
   clearLoginFailures,
@@ -3237,12 +3238,11 @@ app.get("/api/wage-calculations", async (c) => {
                 swc.summary_daily_rial, swc.summary_total_rial, swc.payload_json,
                 swc.created_by, swc.created_by_name, swc.created_at, swc.updated_at
          FROM saved_wage_calculations swc
-         WHERE swc.case_id IS NULL
-            OR swc.created_by = ?
-            OR EXISTS (
+         WHERE (swc.case_id IS NULL AND swc.created_by = ?)
+            OR (swc.case_id IS NOT NULL AND EXISTS (
               SELECT 1 FROM case_assignments ca
               WHERE ca.case_id = swc.case_id AND ca.user_id = ? AND ca.revoked_at IS NULL
-            )
+            ))
          ORDER BY swc.created_at DESC
          LIMIT 200`,
       ).bind(user.id, user.id).all<SavedWageCalculationRow>();
@@ -3413,6 +3413,8 @@ type EmployerVersionRecord = {
   row_count: number;
   content_sha256: string | null;
 };
+
+registerCaseWageAssessmentRoutes(app);
 
 app.notFound((c) => c.json({ error: "NOT_FOUND" }, 404));
 
