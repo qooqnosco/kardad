@@ -408,6 +408,74 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
     }
   }
 
+  async function runCalculation(assessmentId: string): Promise<void> {
+    setCalculationByAssessment((current) => ({
+      ...current,
+      [assessmentId]: { ...current[assessmentId], loading: true, error: "" },
+    }));
+    setError("");
+    setFeedback("");
+    try {
+      const response = await fetch(
+        `/api/wage-assessments/${encodeURIComponent(assessmentId)}/calculate`,
+        { method: "POST", credentials: "same-origin" },
+      );
+      if (!response.ok) {
+        let message = "اجرای محاسبه انجام نشد.";
+        try {
+          const body = await response.json() as { error?: string; blockers?: string[] };
+          if (body.error) message = translateBlocker(body.error);
+          if (body.blockers?.length) {
+            message += "\n" + body.blockers.map((item) =>
+              item.includes(":") ? translateBlocker(item) : item,
+            ).join("\n");
+          }
+        } catch {
+          message = await readError(response, message);
+        }
+        throw new Error(message);
+      }
+      const result = await response.json() as {
+        algorithmVersion: string;
+        actualPaidBaselineComplete: boolean;
+        runIds: Record<CalculationTrack, string>;
+        results: Record<CalculationTrack, WageAssessmentTrackResult>;
+        status: string;
+      };
+      setCalculationByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          loading: false,
+          results: result.results,
+          runIds: result.runIds,
+          algorithmVersion: result.algorithmVersion,
+          actualPaidBaselineComplete: result.actualPaidBaselineComplete,
+          status: result.status,
+        },
+      }));
+      setFeedback(result.actualPaidBaselineComplete
+        ? "محاسبه دو مسیر انجام و در پرونده ثبت شد."
+        : "محاسبه دو مسیر ثبت شد؛ برای اختلاف قطعی با پرداخت واقعی، پوشش فیش‌های حقوقی باید کامل شود.");
+      await refreshAssessments();
+      await loadEmploymentPeriods(assessmentId);
+    } catch (caught) {
+      setCalculationByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          ...current[assessmentId],
+          loading: false,
+          error: caught instanceof Error ? caught.message : "اجرای محاسبه انجام نشد.",
+        },
+      }));
+    }
+  }
+
+  function formatRialHundredths(value: number | null): string {
+    if (value === null || !Number.isFinite(value)) return "—";
+    const formatted = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(value / 100);
+    return `${formatted} ریال`;
+  }
+
   return (
     <section className="question-section case-wage-assessment-section" aria-labelledby="case-wage-assessment-title">
       <div className="card-heading question-section-heading">
