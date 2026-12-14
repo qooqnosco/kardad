@@ -2147,3 +2147,74 @@ h1 {
     transform: none !important;
   }
 }
+
+
+/* Independent employer and national track timeline editor */
+.assessment-timeline-workspace { margin-top: 14px; }
+.assessment-timeline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  margin-top: 10px;
+  padding: 15px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+  background: var(--bg-subtle);
+}
+.assessment-track-editor {
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  background: var(--bg-surface);
+}
+.assessment-track-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 11px;
+}
+.assessment-track-heading strong { color: var(--ink-primary); font-size: 14px; }
+.assessment-track-heading p { margin: 4px 0 0; color: var(--ink-secondary); font-size: 12.5px; line-height: 1.75; }
+.assessment-track-heading > span { flex: 0 0 auto; color: var(--ink-muted); font-size: 12px; }
+.assessment-track-period-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 13px; }
+.assessment-track-period {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+.assessment-track-period-main { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
+.assessment-track-period-title, .assessment-track-period-groups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.assessment-track-period-title strong { color: var(--ink-primary); font-size: 12.5px; }
+.assessment-track-period-title span { color: var(--ink-muted); font-size: 11px; }
+.assessment-track-period-groups span, .assessment-track-period-main small {
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.assessment-track-period-actions { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 7px; }
+.assessment-track-period-actions button { padding: 6px 9px; font-size: 11.5px; }
+.assessment-track-form {
+  margin-top: 12px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border-subtle);
+}
+.assessment-track-form h4 { margin: 0 0 12px; color: var(--ink-primary); font-size: 13px; font-weight: 800; }
+.assessment-track-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.assessment-track-form .field small { display: block; margin-top: 5px; color: var(--ink-muted); font-size: 11px; line-height: 1.65; }
+.assessment-track-form .form-actions { margin-top: 12px; }
+@media (max-width: 680px) {
+  .assessment-track-grid { grid-template-columns: 1fr; }
+  .assessment-track-period { flex-direction: column; }
+  .assessment-track-period-actions { flex-direction: row; align-items: center; }
+}

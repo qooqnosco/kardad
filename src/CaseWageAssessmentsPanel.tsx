@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { WageAssessmentTimelineEditor } from "./WageAssessmentTimelineEditor";
 
 type CasePartyLink = {
   id: string;
@@ -471,6 +472,11 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                     )}
                   </div>
                 )}
+                <WageAssessmentTimelineEditor
+                  assessmentId={assessment.id}
+                  canWrite={canWrite}
+                  readOnly={readOnly}
+                />
                 {readiness?.error && <div className="form-error inline-error" role="alert">{readiness.error}</div>}
                 {readiness?.result && (
                   <div className="response-panel" role="status">
