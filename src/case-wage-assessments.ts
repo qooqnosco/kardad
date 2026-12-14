@@ -1136,14 +1136,27 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
            AND e.review_status = 'VERIFIED'`,
       ).bind(assessmentId).first<{ count: number; comparable_count: number | null }>(),
       c.env.DB.prepare(
-        `SELECT id, employment_period_id, period_start, period_end, insured_days, review_status
-         FROM case_wage_service_periods WHERE assessment_id = ? ORDER BY period_start`,
+        `SELECT s.id, s.employment_period_id, s.period_start, s.period_end,
+                s.insured_days, s.review_status,
+                e.review_status AS evidence_review_status
+         FROM case_wage_service_periods s
+         JOIN case_wage_assessment_evidence e ON e.id = s.evidence_id
+         WHERE s.assessment_id = ? ORDER BY s.period_start`,
       ).bind(assessmentId).all<{
         id: string; employment_period_id: string | null; period_start: string;
         period_end: string; insured_days: number; review_status: string;
+        evidence_review_status: string;
       }>(),
     ]);
-    const verifiedServiceRows = (serviceRows.results ?? []).filter((row) => row.review_status === "VERIFIED");
+    const allServiceRows = serviceRows.results ?? [];
+    const verifiedServiceRows = allServiceRows.filter((row) =>
+      row.review_status === "VERIFIED" && row.evidence_review_status === "VERIFIED",
+    );
+    for (const row of allServiceRows) {
+      if (row.review_status === "VERIFIED" && row.evidence_review_status !== "VERIFIED") {
+        blockers.push("SERVICE_EVIDENCE_NOT_VERIFIED:" + row.id);
+      }
+    }
     const payrollRows = await c.env.DB.prepare(
       `SELECT p.id, p.period_start, p.period_end, p.paid_days,
               p.base_wage_rial_hundredths, p.base_wage_basis, p.review_status,
