@@ -20,6 +20,9 @@ type WageAssessment = {
   assessment_date: string;
   status: string;
   current_wage_amount_rial_hundredths: number | null;
+  current_wage_unit: "RIAL_PER_DAY" | "RIAL_PER_MONTH";
+  current_wage_period_start: string | null;
+  current_wage_period_end: string | null;
 };
 
 type Readiness = {
@@ -204,6 +207,10 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
   const [workerId, setWorkerId] = useState("");
   const [employerId, setEmployerId] = useState("");
   const [assessmentDate, setAssessmentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [currentWageAmount, setCurrentWageAmount] = useState("");
+  const [currentWageUnit, setCurrentWageUnit] = useState<"RIAL_PER_DAY" | "RIAL_PER_MONTH">("RIAL_PER_MONTH");
+  const [currentWagePeriodStart, setCurrentWagePeriodStart] = useState("");
+  const [currentWagePeriodEnd, setCurrentWagePeriodEnd] = useState("");
   const [readinessByAssessment, setReadinessByAssessment] = useState<Record<string, ReadinessState>>({});
   const [employmentByAssessment, setEmploymentByAssessment] = useState<Record<string, EmploymentState>>({});
   const [employmentDrafts, setEmploymentDrafts] = useState<Record<string, EmploymentDraft>>({});
@@ -308,6 +315,31 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
   async function createAssessment(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (!workerId || !employerId) return;
+
+    const trimmedWage = currentWageAmount.trim();
+    let currentWageAmountRialHundredths: number | undefined;
+    if (trimmedWage) {
+      const enteredWage = Number(trimmedWage);
+      const scaledWage = Math.round(enteredWage * 100);
+      if (!Number.isFinite(enteredWage) || enteredWage <= 0 ||
+          !Number.isSafeInteger(scaledWage) || scaledWage <= 0) {
+        setError("آخرین مزد باید عددی مثبت و قابل ثبت به ریال باشد.");
+        return;
+      }
+      if (!currentWagePeriodStart) {
+        setError("برای آخرین مزد، تاریخ شروع اعتبار حکم یا فیش را وارد کنید.");
+        return;
+      }
+      if (currentWagePeriodEnd && currentWagePeriodEnd < currentWagePeriodStart) {
+        setError("تاریخ پایان اعتبار آخرین مزد نمی‌تواند قبل از تاریخ شروع باشد.");
+        return;
+      }
+      currentWageAmountRialHundredths = scaledWage;
+    } else if (currentWagePeriodStart || currentWagePeriodEnd) {
+      setError("برای ثبت بازه اعتبار، مبلغ آخرین مزد را نیز وارد کنید.");
+      return;
+    }
+
     setSaving(true);
     setError("");
     setFeedback("");
@@ -316,7 +348,17 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId, employerId, assessmentDate }),
+        body: JSON.stringify({
+          workerId,
+          employerId,
+          assessmentDate,
+          ...(currentWageAmountRialHundredths !== undefined ? {
+            currentWageAmountRialHundredths,
+            currentWageUnit,
+            currentWagePeriodStart,
+            ...(currentWagePeriodEnd ? { currentWagePeriodEnd } : {}),
+          } : {}),
+        }),
       });
       if (!response.ok) throw new Error(await readError(response, "ایجاد ارزیابی مزد انجام نشد."));
       setFeedback("ارزیابی مزد برای این کارگر و کارفرما ایجاد شد.");
@@ -540,7 +582,55 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                 <label htmlFor="wage-assessment-date">تاریخ ارزیابی</label>
                 <input id="wage-assessment-date" type="date" value={assessmentDate} onChange={(event) => setAssessmentDate(event.target.value)} required />
               </div>
+              <div className="field">
+                <label htmlFor="wage-assessment-current-wage">آخرین مزد مبنای حکم یا فیش (ریال)</label>
+                <input
+                  id="wage-assessment-current-wage"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="مبلغ آخرین مزد مبنا"
+                  value={currentWageAmount}
+                  onChange={(event) => setCurrentWageAmount(event.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="wage-assessment-current-wage-unit">واحد آخرین مزد</label>
+                <select
+                  id="wage-assessment-current-wage-unit"
+                  value={currentWageUnit}
+                  onChange={(event) => setCurrentWageUnit(event.target.value as "RIAL_PER_DAY" | "RIAL_PER_MONTH")}
+                >
+                  <option value="RIAL_PER_MONTH">ماهانه</option>
+                  <option value="RIAL_PER_DAY">روزانه</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="wage-assessment-current-wage-start">شروع اعتبار آخرین مزد</label>
+                <input
+                  id="wage-assessment-current-wage-start"
+                  type="date"
+                  value={currentWagePeriodStart}
+                  onChange={(event) => setCurrentWagePeriodStart(event.target.value)}
+                  required={Boolean(currentWageAmount.trim())}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="wage-assessment-current-wage-end">پایان اعتبار (در صورت وجود)</label>
+                <input
+                  id="wage-assessment-current-wage-end"
+                  type="date"
+                  value={currentWagePeriodEnd}
+                  onChange={(event) => setCurrentWagePeriodEnd(event.target.value)}
+                  min={currentWagePeriodStart || undefined}
+                />
+              </div>
             </div>
+            <p className="privacy-note">
+              آخرین مزد برای شناسایی وضعیت فعلی کارگر و اتصال به حکم یا فیش ثبت می‌شود؛
+              این مبلغ جای فیش‌های تأییدشده سال‌های گذشته را نمی‌گیرد و به‌تنهایی مبنای پرداخت واقعی در کل دوره نیست.
+            </p>
             <div className="form-actions">
               <button className="primary-button action-create-wage-assessment" type="submit" disabled={saving || !workerId || !employerId}>
                 {saving ? "در حال ایجاد..." : "ایجاد ارزیابی مزد"}
@@ -560,6 +650,7 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
         <div className="question-list">
           {assessments.map((assessment) => {
             const readiness = readinessByAssessment[assessment.id];
+            const calculation = calculationByAssessment[assessment.id];
             return (
               <article className="question-card" key={assessment.id}>
                 <div className="question-card-heading">
@@ -567,6 +658,19 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                   <span className={`question-status question-${assessment.status.toLowerCase()}`}>{statusLabels[assessment.status] ?? "وضعیت نامشخص"}</span>
                 </div>
                 <p className="question-text">نسخه {assessment.revision_number} · تاریخ ارزیابی: {assessment.assessment_date}</p>
+                {assessment.current_wage_amount_rial_hundredths !== null && (
+                  <p className="privacy-note">
+                    آخرین مزد ثبت‌شده: {new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(
+                      assessment.current_wage_amount_rial_hundredths / 100,
+                    )} ریال {assessment.current_wage_unit === "RIAL_PER_DAY" ? "روزانه" : "ماهانه"}
+                    {assessment.current_wage_period_start
+                      ? " · معتبر از " + assessment.current_wage_period_start
+                      : ""}
+                    {assessment.current_wage_period_end
+                      ? " تا " + assessment.current_wage_period_end
+                      : ""}
+                  </p>
+                )}
                 <div className="form-actions assessment-actions">
                   <button className="secondary-button action-manage-employment" type="button" onClick={() => void loadEmploymentPeriods(assessment.id)} disabled={employmentByAssessment[assessment.id]?.loading}>
                     {employmentByAssessment[assessment.id]?.loading ? "در حال دریافت..." : employmentByAssessment[assessment.id]?.loaded ? "به‌روزرسانی سوابق اشتغال" : "مدیریت سوابق اشتغال"}
