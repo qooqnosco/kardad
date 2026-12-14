@@ -842,18 +842,36 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     ).bind(payPeriodId, assessmentId).first<Record<string, unknown>>();
     if (!current) return c.json({ error: "PAY_PERIOD_NOT_FOUND" }, 404);
 
-    const value = <T>(key: string): T => Object.prototype.hasOwnProperty.call(parsed.data, key)
-      ? (parsed.data as Record<string, unknown>)[key] as T
-      : current[key] as T;
-    const paidDays = value<number | null>("paidDays");
-    const jobWage = value<number | null>("jobWageRialHundredths");
-    const jobBasis = value<string | null>("jobWageBasis");
-    const seniorityWage = value<number | null>("seniorityWageRialHundredths");
-    const seniorityBasis = value<string | null>("seniorityWageBasis");
-    const baseWage = value<number | null>("baseWageRialHundredths");
-    const baseBasis = value<string | null>("baseWageBasis");
-    const grossPay = value<number | null>("grossPayRialHundredths");
-    const netPay = value<number | null>("netPayRialHundredths");
+    const mergedValue = <T>(inputKey: string, columnKey: string): T =>
+      Object.prototype.hasOwnProperty.call(parsed.data, inputKey)
+        ? (parsed.data as Record<string, unknown>)[inputKey] as T
+        : current[columnKey] as T;
+    const paidDays = mergedValue<number | null>("paidDays", "paid_days");
+    const jobWage = mergedValue<number | null>("jobWageRialHundredths", "job_wage_rial_hundredths");
+    const jobBasis = mergedValue<string | null>("jobWageBasis", "job_wage_basis");
+    const seniorityWage = mergedValue<number | null>("seniorityWageRialHundredths", "seniority_wage_rial_hundredths");
+    const seniorityBasis = mergedValue<string | null>("seniorityWageBasis", "seniority_wage_basis");
+    const baseWage = mergedValue<number | null>("baseWageRialHundredths", "base_wage_rial_hundredths");
+    const baseBasis = mergedValue<string | null>("baseWageBasis", "base_wage_basis");
+    const grossPay = mergedValue<number | null>("grossPayRialHundredths", "gross_pay_rial_hundredths");
+    const netPay = mergedValue<number | null>("netPayRialHundredths", "net_pay_rial_hundredths");
+    const readObjectJson = (raw: unknown): Record<string, unknown> => {
+      if (typeof raw !== "string") return {};
+      try {
+        const parsedJson: unknown = JSON.parse(raw);
+        return parsedJson !== null && typeof parsedJson === "object" && !Array.isArray(parsedJson)
+          ? parsedJson as Record<string, unknown>
+          : {};
+      } catch {
+        return {};
+      }
+    };
+    const otherComponents = Object.prototype.hasOwnProperty.call(parsed.data, "otherComponents")
+      ? parsed.data.otherComponents ?? {}
+      : readObjectJson(current.other_components_json);
+    const deductions = Object.prototype.hasOwnProperty.call(parsed.data, "deductions")
+      ? parsed.data.deductions ?? {}
+      : readObjectJson(current.deductions_json);
 
     const components = [
       ["jobWageRialHundredths", jobWage, "jobWageBasis", jobBasis],
@@ -876,8 +894,6 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       return c.json({ error: "PAID_DAYS_EXCEED_PERIOD" }, 422);
     }
 
-    const otherComponents = value<Record<string, unknown>>("otherComponents");
-    const deductions = value<Record<string, unknown>>("deductions");
     const now = new Date().toISOString();
     await c.env.DB.batch([
       c.env.DB.prepare(
