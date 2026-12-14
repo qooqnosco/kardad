@@ -66,14 +66,19 @@ export const createWageAssessmentEvidenceSchema = z.object({
   }
 });
 
+const wageAmountBasisSchema = z.enum(["DAILY_RATE", "PERIOD_TOTAL"]).nullable().optional();
+
 export const createWagePayPeriodSchema = z.object({
   evidenceId: z.string().uuid(),
   periodStart: dateSchema,
   periodEnd: dateSchema,
   paidDays: z.number().int().min(0).max(366).nullable().optional(),
   jobWageRialHundredths: rialHundredthsSchema.nullable().optional(),
+  jobWageBasis: wageAmountBasisSchema,
   seniorityWageRialHundredths: rialHundredthsSchema.nullable().optional(),
+  seniorityWageBasis: wageAmountBasisSchema,
   baseWageRialHundredths: rialHundredthsSchema.nullable().optional(),
+  baseWageBasis: wageAmountBasisSchema,
   grossPayRialHundredths: rialHundredthsSchema.nullable().optional(),
   netPayRialHundredths: rialHundredthsSchema.nullable().optional(),
   otherComponents: z.record(z.string(), z.unknown()).optional(),
@@ -85,6 +90,37 @@ export const createWagePayPeriodSchema = z.object({
   if (input.paidDays !== null && input.paidDays !== undefined &&
       input.paidDays > inclusiveDayCount(input.periodStart, input.periodEnd)) {
     ctx.addIssue({ code: "custom", message: "Paid days cannot exceed the calendar days in the period.", path: ["paidDays"] });
+  }
+
+  const components = [
+    ["jobWageRialHundredths", "jobWageBasis"],
+    ["seniorityWageRialHundredths", "seniorityWageBasis"],
+    ["baseWageRialHundredths", "baseWageBasis"],
+  ] as const;
+  for (const [amountField, basisField] of components) {
+    const amount = input[amountField];
+    const basis = input[basisField];
+    if (amount !== null && amount !== undefined && !basis) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Every wage amount must explicitly state whether it is a daily rate or a period total.",
+        path: [basisField],
+      });
+    }
+    if ((amount === null || amount === undefined) && basis) {
+      ctx.addIssue({
+        code: "custom",
+        message: "A wage amount basis cannot be set without its amount.",
+        path: [basisField],
+      });
+    }
+  }
+  if (input.baseWageBasis === "PERIOD_TOTAL" && (!input.paidDays || input.paidDays <= 0)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "A period-total base wage requires a positive paid-days value.",
+      path: ["paidDays"],
+    });
   }
 });
 
@@ -721,16 +757,19 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         c.env.DB.prepare(
           `INSERT INTO case_wage_pay_periods
            (id, assessment_id, evidence_id, period_start, period_end, paid_days,
-            job_wage_rial_hundredths, seniority_wage_rial_hundredths, base_wage_rial_hundredths,
+            job_wage_rial_hundredths, job_wage_basis, seniority_wage_rial_hundredths,
+            seniority_wage_basis, base_wage_rial_hundredths, base_wage_basis,
             gross_pay_rial_hundredths, net_pay_rial_hundredths, other_components_json,
             deductions_json, review_status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEEDS_REVIEW', ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEEDS_REVIEW', ?)`,
         ).bind(
           payPeriodId, assessmentId, input.evidenceId, input.periodStart, input.periodEnd,
           input.paidDays ?? null, input.jobWageRialHundredths ?? null,
-          input.seniorityWageRialHundredths ?? null, input.baseWageRialHundredths ?? null,
-          input.grossPayRialHundredths ?? null, input.netPayRialHundredths ?? null,
-          JSON.stringify(input.otherComponents ?? {}), JSON.stringify(input.deductions ?? {}), now,
+          input.jobWageBasis ?? null, input.seniorityWageRialHundredths ?? null,
+          input.seniorityWageBasis ?? null, input.baseWageRialHundredths ?? null,
+          input.baseWageBasis ?? null, input.grossPayRialHundredths ?? null,
+          input.netPayRialHundredths ?? null, JSON.stringify(input.otherComponents ?? {}),
+          JSON.stringify(input.deductions ?? {}), now,
         ),
         auditStatement(c.env.DB, user.id, "CASE_WAGE_PAY_PERIOD_CREATED",
           "CASE_WAGE_PAY_PERIOD", payPeriodId,
@@ -934,14 +973,23 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     if (!parsed.success) return c.json({ error: "VALIDATION_FAILED", issues: parsed.error.issues }, 422);
 
     const row = await c.env.DB.prepare(
-      `SELECT p.id, e.review_status AS evidence_review_status
+      `SELECT p.id, p.base_wage_rial_hundredths, p.base_wage_basis, p.paid_days,
+              e.review_status AS evidence_review_status
        FROM case_wage_pay_periods p
        JOIN case_wage_assessment_evidence e ON e.id = p.evidence_id
        WHERE p.id = ? AND p.assessment_id = ? LIMIT 1`,
-    ).bind(payPeriodId, assessmentId).first<{ id: string; evidence_review_status: string }>();
+    ).bind(payPeriodId, assessmentId).first<{
+      id: string; base_wage_rial_hundredths: number | null; base_wage_basis: string | null;
+      paid_days: number | null; evidence_review_status: string;
+    }>();
     if (!row) return c.json({ error: "PAY_PERIOD_NOT_FOUND" }, 404);
     if (parsed.data.reviewStatus === "VERIFIED" && row.evidence_review_status !== "VERIFIED") {
       return c.json({ error: "PAYSLIP_EVIDENCE_MUST_BE_VERIFIED_FIRST" }, 409);
+    }
+    if (parsed.data.reviewStatus === "VERIFIED" &&
+        (row.base_wage_rial_hundredths === null || row.base_wage_basis === null ||
+         (row.base_wage_basis === "PERIOD_TOTAL" && (!row.paid_days || row.paid_days <= 0)))) {
+      return c.json({ error: "COMPARABLE_BASE_WAGE_BASIS_REQUIRED" }, 409);
     }
     const now = new Date().toISOString();
     await c.env.DB.batch([
@@ -1074,8 +1122,15 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       }
     }
     const [payRows, serviceRows] = await Promise.all([
-      c.env.DB.prepare("SELECT COUNT(*) AS count FROM case_wage_pay_periods WHERE assessment_id = ? AND review_status = 'VERIFIED'")
-        .bind(assessmentId).first<{ count: number }>(),
+      c.env.DB.prepare(
+        `SELECT COUNT(*) AS count,
+                SUM(CASE WHEN base_wage_rial_hundredths IS NOT NULL
+                           AND base_wage_basis IS NOT NULL
+                           AND (base_wage_basis <> 'PERIOD_TOTAL' OR COALESCE(paid_days, 0) > 0)
+                         THEN 1 ELSE 0 END) AS comparable_count
+         FROM case_wage_pay_periods
+         WHERE assessment_id = ? AND review_status = 'VERIFIED'`,
+      ).bind(assessmentId).first<{ count: number; comparable_count: number | null }>(),
       c.env.DB.prepare(
         `SELECT id, employment_period_id, period_start, period_end, insured_days, review_status
          FROM case_wage_service_periods WHERE assessment_id = ? ORDER BY period_start`,
@@ -1086,6 +1141,8 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     ]);
     const verifiedServiceRows = (serviceRows.results ?? []).filter((row) => row.review_status === "VERIFIED");
     if (!(payRows?.count)) blockers.push("NO_VERIFIED_PAYSLIP_PERIODS");
+    if (!(payRows?.comparable_count)) blockers.push("NO_VERIFIED_COMPARABLE_BASE_WAGE");
+
     if (verifiedServiceRows.length === 0) blockers.push("NO_VERIFIED_SOCIAL_SECURITY_PERIODS");
     if ((serviceRows.results ?? []).some((row) => row.review_status === "NEEDS_REVIEW")) {
       blockers.push("UNREVIEWED_SOCIAL_SECURITY_ROWS");
