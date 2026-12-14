@@ -6,7 +6,6 @@ import {
 import {
   calculateWageAssessmentTrack,
   type WageAssessmentServicePeriodInput,
-  type WageAssessmentTrackInput,
   type WageAssessmentTrackPeriodInput,
   type WageAssessmentTrackResult,
 } from "./wage-assessment-timeline";
@@ -74,13 +73,12 @@ function validateAnnualProfile(profile: WageAssessmentAnnualProfile): void {
       profile.circular.pct < 0 || profile.circular.pct > 5) {
     throw new Error(`INVALID_ANNUAL_CIRCULAR:${profile.jalaliYear}`);
   }
-  for (const [label, table] of [
-    ["regular", profile.wageTable],
-    ...(profile.firstQuarter1399WageTable ? [["1399-H1", profile.firstQuarter1399WageTable] as const] : []),
-  ] as const) {
-    if (!table || !table.mode || !table.sourceName) {
-      throw new Error(`INVALID_WAGE_TABLE:${profile.jalaliYear}:${label}`);
-    }
+  if (!profile.wageTable?.mode || !profile.wageTable.sourceName) {
+    throw new Error(`INVALID_WAGE_TABLE:${profile.jalaliYear}:regular`);
+  }
+  if (profile.firstQuarter1399WageTable &&
+      (!profile.firstQuarter1399WageTable.mode || !profile.firstQuarter1399WageTable.sourceName)) {
+    throw new Error(`INVALID_WAGE_TABLE:${profile.jalaliYear}:1399-H1`);
   }
 }
 
@@ -99,7 +97,6 @@ function buildServiceTrackRow(
   const customTablesByYear: Record<number, CustomEmployerWageTable> = {};
   const circularsByYear = new Map<number, CircularYear>();
   const seniorityGrowthFactorByYear: Record<number, number> = {};
-  const sourceVersionIds: string[] = [];
 
   for (let year = service.hireYear; year <= service.jalaliYear; year += 1) {
     const profile = profilesByYear.get(year);
@@ -110,7 +107,6 @@ function buildServiceTrackRow(
     expertGroups[year] = profile.expertAssessedGroup;
     customTablesByYear[year] = profile.wageTable;
     circularsByYear.set(year, profile.circular);
-    sourceVersionIds.push(profile.sourceVersionId);
 
     if (year > service.hireYear) {
       seniorityGrowthFactorByYear[year] = 1 + profile.circular.pct;
