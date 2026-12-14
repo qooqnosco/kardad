@@ -198,7 +198,10 @@ export function WageAssessmentTimelineEditor({ assessmentId, canWrite, readOnly 
         periodStart: employment.start_date,
         periodEnd: employment.end_date ?? "",
         employerJobTitle: employment.position_title ?? "",
-        recordedGroup: employment.recorded_job_group?.toString() ?? "",
+        // Never carry an employer group number into the national-scheme track.
+        recordedGroup: track === "EMPLOYER_HANDBOOK"
+          ? employment.recorded_job_group?.toString() ?? ""
+          : "",
       } : {}),
     });
   }
@@ -210,7 +213,7 @@ export function WageAssessmentTimelineEditor({ assessmentId, canWrite, readOnly 
         .filter((source) => source.status !== "RETIRED")
         .map((source) => ({
           id: source.id,
-          label: `${source.versionLabel} · ${source.effectiveFrom}${source.effectiveTo ? ` تا ${source.effectiveTo}` : " به بعد"} · ${source.calculationReady ? "تأییدشده" : "در انتظار تأیید"}`,
+          label: `${source.versionLabel} · ${source.effectiveFrom}${source.effectiveTo ? ` تا ${source.effectiveTo}` : " به بعد"} · ${source.rowCount.toLocaleString("fa-IR")} ردیف · ${source.calculationReady ? "تأییدشده" : "در انتظار تأیید"}`,
           ready: source.calculationReady,
         }));
     }
@@ -218,7 +221,7 @@ export function WageAssessmentTimelineEditor({ assessmentId, canWrite, readOnly 
       .filter((source) => source.dataStatus !== "REJECTED")
       .map((source) => ({
         id: source.id,
-        label: `${source.sourceTitle} · ${source.versionLabel} · ${source.effectiveFrom}${source.effectiveTo ? ` تا ${source.effectiveTo}` : " به بعد"} · ${source.calculationReady ? "تأییدشده" : source.schemaValid ? "در انتظار تأیید سند/داده" : "ساختار داده نامعتبر"}`,
+        label: `${source.sourceTitle} · ${source.versionLabel} · سال‌ها: ${source.annualYears.join("، ") || "نامشخص"} · ${source.effectiveFrom}${source.effectiveTo ? ` تا ${source.effectiveTo}` : " به بعد"} · ${source.calculationReady ? "تأییدشده" : source.schemaValid ? "در انتظار تأیید سند/داده" : "ساختار داده نامعتبر"}`,
         ready: source.calculationReady,
       }));
   }
@@ -402,7 +405,7 @@ export function WageAssessmentTimelineEditor({ assessmentId, canWrite, readOnly 
                         </option>
                       ))}
                     </select>
-                    {track === "NATIONAL_SCHEME" && workspace.nationalVersions.some((item) => !item.schemaValid) && (
+                    {track === "NATIONAL_SCHEME" && workspace?.nationalVersions.some((item) => !item.schemaValid) && (
                       <small>نسخه‌هایی که ساختار داده آن‌ها نامعتبر است، برای آمادگی محاسبه قابل استفاده نیستند.</small>
                     )}
                   </div>
