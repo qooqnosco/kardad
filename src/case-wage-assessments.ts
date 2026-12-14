@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { getSessionUser, type AuthBindings } from "./auth";
 import { resolveActualPaidDailyBaseWage } from "./data/wage-assessment-payroll";
+import { executeWageAssessment, WageAssessmentExecutionError } from "./data/wage-assessment-runner";
 import {
   getNationalDailyJobWageRialHundredths,
   getNationalBaseSeniorityRialHundredths,
@@ -1705,6 +1706,36 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     return c.json({ servicePeriodId, reviewStatus: parsed.data.reviewStatus });
   });
 
+  app.post("/api/wage-assessments/:assessmentId/calculate", async (c) => {
+    const user = await getSessionUser(c.env.DB, c.req.raw);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const roles = await getRoles(c.env.DB, user.id);
+    const assessmentId = c.req.param("assessmentId");
+    const access = await canAccessAssessment(
+      c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, true,
+    );
+    if ("error" in access) return c.json({ error: access.error }, access.status);
+
+    try {
+      const result = await executeWageAssessment(
+        c.env.DB, assessmentId, user.id, c.get("requestId"),
+      );
+      return c.json({
+        ...result,
+        status: result.actualPaidBaselineComplete ? "COMPLETED" : "PARTIALLY_CALCULATED",
+        message: result.actualPaidBaselineComplete
+          ? "محاسبه دو مسیر با موفقیت انجام شد؛ مابه‌التفاوت نسبت به مزد پایه پرداختی نیز قابل مشاهده است."
+          : "محاسبه دو مسیر انجام شد، اما پوشش فیش‌های تأییدشده کامل نیست؛ اختلاف با پرداخت واقعی تا تکمیل مدارک قطعی نیست.",
+      }, 201);
+    } catch (error) {
+      if (error instanceof WageAssessmentExecutionError) {
+        const status = error.status === 404 ? 404 : error.status === 409 ? 409 : 422;
+        return c.json({ error: error.message, blockers: error.blockers }, status);
+      }
+      return c.json({ error: "WAGE_ASSESSMENT_EXECUTION_FAILED" }, 500);
+    }
+  });
+
   app.get("/api/wage-assessments/:assessmentId/readiness", async (c) => {
     const user = await getSessionUser(c.env.DB, c.req.raw);
     if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
@@ -1895,6 +1926,10 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       const endJalaliYear = getJalaliYearFromIsoDate(serviceRow.period_end);
       if (startJalaliYear === null || endJalaliYear === null || endJalaliYear < startJalaliYear) {
         blockers.push(`SERVICE_PERIOD_JALALI_YEAR_UNRESOLVED:${serviceRow.id}`);
+        continue;
+      }
+      if (startJalaliYear !== endJalaliYear) {
+        blockers.push(`SERVICE_PERIOD_CROSSES_JALALI_YEAR:${serviceRow.id}`);
         continue;
       }
       for (const track of ["EMPLOYER_HANDBOOK", "NATIONAL_SCHEME"] as const) {
@@ -2116,8 +2151,8 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
           warnings: row.warnings,
         })),
       },
-      calculationExecutionAvailable: false,
-      message: "ورودی‌ها و مدارک بررسی می‌شوند؛ اتصال موتور محاسبه چندبازه‌ای و تولید دو خروجی هنوز تکمیل نشده است.",
+      calculationExecutionAvailable: true,
+      message: "موتور اجرای دو مسیر محاسباتی فعال است؛ فقط پس از رفع موانع و تأیید منابع، اجرای محاسبه امکان‌پذیر خواهد بود.",
     });
   });
 }
