@@ -125,6 +125,40 @@ export const createWagePayPeriodSchema = z.object({
   }
 });
 
+export const createAssessmentEmploymentPeriodSchema = z.object({
+  startDate: dateSchema,
+  endDate: dateSchema.nullable().optional(),
+  positionTitle: z.string().trim().max(300).nullable().optional(),
+  recordedJobGroup: z.number().int().min(1).max(20).nullable().optional(),
+  contractReference: z.string().trim().max(200).nullable().optional(),
+  notes: z.string().trim().max(5000).nullable().optional(),
+}).strict().superRefine((input, ctx) => {
+  if (input.endDate && input.endDate < input.startDate) {
+    ctx.addIssue({ code: "custom", message: "Employment end date must not precede its start.", path: ["endDate"] });
+  }
+});
+
+export const updateAssessmentEmploymentPeriodSchema = z.object({
+  startDate: dateSchema.optional(),
+  endDate: dateSchema.nullable().optional(),
+  positionTitle: z.string().trim().max(300).nullable().optional(),
+  recordedJobGroup: z.number().int().min(1).max(20).nullable().optional(),
+  contractReference: z.string().trim().max(200).nullable().optional(),
+  notes: z.string().trim().max(5000).nullable().optional(),
+}).strict().superRefine((input, ctx) => {
+  if (Object.keys(input).length === 0) {
+    ctx.addIssue({ code: "custom", message: "At least one employment field must be provided." });
+  }
+  if (input.startDate && input.endDate && input.endDate !== null && input.endDate < input.startDate) {
+    ctx.addIssue({ code: "custom", message: "Employment end date must not precede its start.", path: ["endDate"] });
+  }
+});
+
+export const reviewAssessmentEmploymentPeriodSchema = z.object({
+  evidenceStatus: z.enum(["NEEDS_REVIEW", "VERIFIED", "REJECTED"]),
+  reviewNote: z.string().trim().max(3000).optional(),
+}).strict();
+
 export const createWageServicePeriodSchema = z.object({
   evidenceId: z.string().uuid(),
   employmentPeriodId: z.string().uuid(),
@@ -445,6 +479,216 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     return c.json({ assessmentId, revisionNumber: revision?.next_revision ?? 1, status: "DRAFT" }, 201);
   });
 
+  app.post("/api/wage-assessments/:assessmentId/employment-periods", async (c) => {
+    const user = await getSessionUser(c.env.DB, c.req.raw);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const roles = await getRoles(c.env.DB, user.id);
+    const assessmentId = c.req.param("assessmentId");
+    const access = await canAccessAssessment(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, true);
+    if ("error" in access) return c.json({ error: access.error }, access.status);
+
+    const bounded = await readJsonBody(c.req.raw);
+    if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+    const parsed = createAssessmentEmploymentPeriodSchema.safeParse(bounded.body);
+    if (!parsed.success) return c.json({ error: "VALIDATION_FAILED", issues: parsed.error.issues }, 422);
+    const input = parsed.data;
+    const overlaps = await c.env.DB.prepare(
+      "SELECT start_date, end_date FROM employment_periods WHERE worker_id = ? AND employer_id = ?",
+    ).bind(access.assessment.worker_id, access.assessment.employer_id)
+      .all<{ start_date: string; end_date: string | null }>();
+    if ((overlaps.results ?? []).some((row) => wagePeriodsOverlap(
+      { period_start: row.start_date, period_end: row.end_date },
+      { period_start: input.startDate, period_end: input.endDate ?? null },
+    ))) return c.json({ error: "EMPLOYMENT_PERIOD_OVERLAP" }, 409);
+
+    const employmentPeriodId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    try {
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          `INSERT INTO employment_periods
+           (id, worker_id, employer_id, start_date, end_date, position_title,
+            recorded_job_group, contract_reference, evidence_status, notes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEEDS_REVIEW', ?, ?, ?)`,
+        ).bind(
+          employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id,
+          input.startDate, input.endDate ?? null, input.positionTitle ?? null,
+          input.recordedJobGroup ?? null, input.contractReference ?? null,
+          input.notes ?? null, now, now,
+        ),
+        auditStatement(c.env.DB, user.id, "ASSESSMENT_EMPLOYMENT_PERIOD_CREATED",
+          "EMPLOYMENT_PERIOD", employmentPeriodId,
+          { assessmentId, workerId: access.assessment.worker_id, employerId: access.assessment.employer_id, startDate: input.startDate, endDate: input.endDate ?? null },
+          c.get("requestId"), now),
+      ]);
+    } catch {
+      return c.json({ error: "EMPLOYMENT_PERIOD_CREATION_FAILED" }, 409);
+    }
+    return c.json({ employmentPeriodId, evidenceStatus: "NEEDS_REVIEW" }, 201);
+  });
+
+  app.patch("/api/wage-assessments/:assessmentId/employment-periods/:employmentPeriodId", async (c) => {
+    const user = await getSessionUser(c.env.DB, c.req.raw);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const roles = await getRoles(c.env.DB, user.id);
+    const assessmentId = c.req.param("assessmentId");
+    const employmentPeriodId = c.req.param("employmentPeriodId");
+    const access = await canAccessAssessment(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, true);
+    if ("error" in access) return c.json({ error: access.error }, access.status);
+
+    const bounded = await readJsonBody(c.req.raw);
+    if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+    const parsed = updateAssessmentEmploymentPeriodSchema.safeParse(bounded.body);
+    if (!parsed.success) return c.json({ error: "VALIDATION_FAILED", issues: parsed.error.issues }, 422);
+    const current = await c.env.DB.prepare(
+      `SELECT id, start_date, end_date, position_title, recorded_job_group,
+              contract_reference, notes, evidence_status
+       FROM employment_periods
+       WHERE id = ? AND worker_id = ? AND employer_id = ? LIMIT 1`,
+    ).bind(employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id)
+      .first<{
+        id: string; start_date: string; end_date: string | null; position_title: string | null;
+        recorded_job_group: number | null; contract_reference: string | null;
+        notes: string | null; evidence_status: string;
+      }>();
+    if (!current) return c.json({ error: "EMPLOYMENT_PERIOD_NOT_FOUND" }, 404);
+
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(parsed.data, key);
+    const startDate = has("startDate") ? parsed.data.startDate! : current.start_date;
+    const endDate = has("endDate") ? parsed.data.endDate ?? null : current.end_date;
+    const positionTitle = has("positionTitle") ? parsed.data.positionTitle ?? null : current.position_title;
+    const recordedJobGroup = has("recordedJobGroup") ? parsed.data.recordedJobGroup ?? null : current.recorded_job_group;
+    const contractReference = has("contractReference") ? parsed.data.contractReference ?? null : current.contract_reference;
+    const notes = has("notes") ? parsed.data.notes ?? null : current.notes;
+    if (endDate !== null && endDate < startDate) {
+      return c.json({ error: "EMPLOYMENT_END_BEFORE_START" }, 422);
+    }
+
+    const overlaps = await c.env.DB.prepare(
+      `SELECT id, start_date, end_date FROM employment_periods
+       WHERE worker_id = ? AND employer_id = ? AND id <> ?`,
+    ).bind(access.assessment.worker_id, access.assessment.employer_id, employmentPeriodId)
+      .all<{ id: string; start_date: string; end_date: string | null }>();
+    if ((overlaps.results ?? []).some((row) => wagePeriodsOverlap(
+      { period_start: row.start_date, period_end: row.end_date },
+      { period_start: startDate, period_end: endDate },
+    ))) return c.json({ error: "EMPLOYMENT_PERIOD_OVERLAP" }, 409);
+
+    const changed = startDate !== current.start_date || endDate !== current.end_date ||
+      positionTitle !== current.position_title || recordedJobGroup !== current.recorded_job_group ||
+      contractReference !== current.contract_reference || notes !== current.notes;
+    const now = new Date().toISOString();
+    const statements = [];
+    if (changed) {
+      statements.push(c.env.DB.prepare(
+        `UPDATE employment_period_evidence
+         SET invalidated_at = ?
+         WHERE employment_period_id = ? AND invalidated_at IS NULL`,
+      ).bind(now, employmentPeriodId));
+    }
+    statements.push(c.env.DB.prepare(
+      `UPDATE employment_periods
+       SET start_date = ?, end_date = ?, position_title = ?, recorded_job_group = ?,
+           contract_reference = ?, notes = ?,
+           evidence_status = CASE WHEN ? = 1 THEN 'NEEDS_REVIEW' ELSE evidence_status END,
+           evidence_reviewed_by = CASE WHEN ? = 1 THEN NULL ELSE evidence_reviewed_by END,
+           evidence_reviewed_at = CASE WHEN ? = 1 THEN NULL ELSE evidence_reviewed_at END,
+           updated_at = ?
+       WHERE id = ? AND worker_id = ? AND employer_id = ?`,
+    ).bind(
+      startDate, endDate, positionTitle, recordedJobGroup, contractReference, notes,
+      changed ? 1 : 0, changed ? 1 : 0, changed ? 1 : 0, now,
+      employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id,
+    ));
+    statements.push(auditStatement(c.env.DB, user.id, "ASSESSMENT_EMPLOYMENT_PERIOD_UPDATED",
+      "EMPLOYMENT_PERIOD", employmentPeriodId,
+      { assessmentId, changedFields: Object.keys(parsed.data), reviewReset: changed },
+      c.get("requestId"), now));
+    await c.env.DB.batch(statements);
+    return c.json({
+      employmentPeriodId,
+      evidenceStatus: changed ? "NEEDS_REVIEW" : current.evidence_status,
+      reviewReset: changed,
+      updatedAt: now,
+    });
+  });
+
+  app.patch("/api/wage-assessments/:assessmentId/employment-periods/:employmentPeriodId/review", async (c) => {
+    const user = await getSessionUser(c.env.DB, c.req.raw);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const roles = await getRoles(c.env.DB, user.id);
+    const assessmentId = c.req.param("assessmentId");
+    const employmentPeriodId = c.req.param("employmentPeriodId");
+    const access = await canAccessAssessment(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, true);
+    if ("error" in access) return c.json({ error: access.error }, access.status);
+
+    const bounded = await readJsonBody(c.req.raw);
+    if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+    const parsed = reviewAssessmentEmploymentPeriodSchema.safeParse(bounded.body);
+    if (!parsed.success) return c.json({ error: "VALIDATION_FAILED", issues: parsed.error.issues }, 422);
+
+    const period = await c.env.DB.prepare(
+      `SELECT id, start_date, end_date, evidence_status
+       FROM employment_periods
+       WHERE id = ? AND worker_id = ? AND employer_id = ? LIMIT 1`,
+    ).bind(employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id)
+      .first<{ id: string; start_date: string; end_date: string | null; evidence_status: string }>();
+    if (!period) return c.json({ error: "EMPLOYMENT_PERIOD_NOT_FOUND" }, 404);
+
+    let orderEvidenceRows: Array<{ id: string }> = [];
+    if (parsed.data.evidenceStatus === "VERIFIED") {
+      const orderEvidence = await c.env.DB.prepare(
+        `SELECT id FROM case_wage_assessment_evidence
+         WHERE assessment_id = ? AND evidence_role = 'EMPLOYMENT_ORDER' AND review_status = 'VERIFIED'
+           AND (period_start IS NULL OR period_start <= ?)
+           AND (
+             ( ? IS NULL AND period_end IS NULL )
+             OR
+             ( ? IS NOT NULL AND (period_end IS NULL OR period_end >= ?) )
+           )
+         ORDER BY created_at, id`,
+      ).bind(
+        assessmentId, period.start_date, period.end_date, period.end_date, period.end_date,
+      ).all<{ id: string }>();
+      orderEvidenceRows = orderEvidence.results ?? [];
+      if (orderEvidenceRows.length === 0) {
+        return c.json({ error: "VERIFIED_EMPLOYMENT_ORDER_REQUIRED" }, 409);
+      }
+    }
+
+    const now = new Date().toISOString();
+    const statements = [];
+    if (parsed.data.evidenceStatus === "VERIFIED") {
+      for (const evidence of orderEvidenceRows) {
+        statements.push(c.env.DB.prepare(
+          `INSERT INTO employment_period_evidence
+           (employment_period_id, assessment_evidence_id, linked_by, linked_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(employment_period_id, assessment_evidence_id)
+           DO UPDATE SET linked_by = excluded.linked_by,
+                         linked_at = excluded.linked_at,
+                         invalidated_at = NULL`,
+        ).bind(employmentPeriodId, evidence.id, user.id, now));
+      }
+    }
+    statements.push(c.env.DB.prepare(
+      `UPDATE employment_periods
+       SET evidence_status = ?, evidence_reviewed_by = ?, evidence_reviewed_at = ?, updated_at = ?
+       WHERE id = ? AND worker_id = ? AND employer_id = ?`,
+    ).bind(
+      parsed.data.evidenceStatus,
+      parsed.data.evidenceStatus === "NEEDS_REVIEW" ? null : user.id,
+      parsed.data.evidenceStatus === "NEEDS_REVIEW" ? null : now,
+      now, employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id,
+    ));
+    statements.push(auditStatement(c.env.DB, user.id, "ASSESSMENT_EMPLOYMENT_PERIOD_REVIEWED",
+      "EMPLOYMENT_PERIOD", employmentPeriodId,
+      { assessmentId, evidenceStatus: parsed.data.evidenceStatus, reviewNote: parsed.data.reviewNote ?? null },
+      c.get("requestId"), now));
+    await c.env.DB.batch(statements);
+    return c.json({ employmentPeriodId, evidenceStatus: parsed.data.evidenceStatus });
+  });
+
   app.get("/api/wage-assessments/:assessmentId", async (c) => {
     const user = await getSessionUser(c.env.DB, c.req.raw);
     if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
@@ -453,7 +697,7 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     const access = await canAccessAssessment(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, false);
     if ("error" in access) return c.json({ error: access.error }, access.status);
 
-    const [assessment, periods, evidence, payPeriods, servicePeriods, runs] = await Promise.all([
+    const [assessment, periods, evidence, payPeriods, servicePeriods, runs, employmentPeriods] = await Promise.all([
       c.env.DB.prepare(
         `SELECT a.*, w.full_name AS worker_name, e.legal_name AS employer_name
          FROM case_wage_assessments a
@@ -479,6 +723,9 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       c.env.DB.prepare(
         "SELECT id, calculation_track, algorithm_version, status, result_snapshot_json, created_at, finalized_at FROM calculation_runs WHERE assessment_id = ? ORDER BY created_at DESC",
       ).bind(assessmentId).all(),
+      c.env.DB.prepare(
+        "SELECT * FROM employment_periods WHERE worker_id = ? AND employer_id = ? ORDER BY start_date, created_at",
+      ).bind(access.assessment.worker_id, access.assessment.employer_id).all(),
     ]);
     return c.json({
       assessment,
@@ -486,6 +733,7 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       evidence: evidence.results ?? [],
       payPeriods: payPeriods.results ?? [],
       servicePeriods: servicePeriods.results ?? [],
+      employmentPeriods: employmentPeriods.results ?? [],
       calculationRuns: runs.results ?? [],
       canWrite: access.access.canWrite,
     });
@@ -1122,6 +1370,38 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         blockers.push(`MISSING_VERIFIED_EVIDENCE:${role}`);
       }
     }
+    const linkedEmployment = await c.env.DB.prepare(
+      `SELECT DISTINCT ep.id, ep.evidence_status,
+              EXISTS (
+                SELECT 1
+                FROM employment_period_evidence epe
+                JOIN case_wage_assessment_evidence ae
+                  ON ae.id = epe.assessment_evidence_id
+                WHERE epe.employment_period_id = ep.id
+                  AND epe.invalidated_at IS NULL
+                  AND ae.review_status = 'VERIFIED'
+              ) AS has_verified_order_link
+       FROM employment_periods ep
+       WHERE ep.worker_id = ? AND ep.employer_id = ?
+         AND ep.id IN (
+           SELECT employment_period_id FROM case_wage_assessment_periods
+           WHERE assessment_id = ? AND employment_period_id IS NOT NULL
+           UNION
+           SELECT employment_period_id FROM case_wage_service_periods
+           WHERE assessment_id = ? AND employment_period_id IS NOT NULL
+         )`,
+    ).bind(
+      access.assessment.worker_id, access.assessment.employer_id, assessmentId, assessmentId,
+    ).all<{ id: string; evidence_status: string; has_verified_order_link: number }>();
+    for (const period of linkedEmployment.results ?? []) {
+      if (period.evidence_status !== "VERIFIED") {
+        blockers.push("EMPLOYMENT_PERIOD_NOT_VERIFIED:" + period.id);
+      }
+      if (!period.has_verified_order_link) {
+        blockers.push("EMPLOYMENT_PERIOD_ORDER_EVIDENCE_MISSING:" + period.id);
+      }
+    }
+
     const [payRows, serviceRows] = await Promise.all([
       c.env.DB.prepare(
         `SELECT COUNT(*) AS count,

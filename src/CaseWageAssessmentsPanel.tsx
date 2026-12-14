@@ -69,6 +69,8 @@ function translateBlocker(code: string): string {
       return `مدرک تأییدشده از نوع «${({ PAYSLIP: "فیش حقوقی", EMPLOYMENT_ORDER: "حکم کارگزینی یا انتصاب", SOCIAL_SECURITY_HISTORY: "ریز سوابق بیمه" } as Record<string, string>)[track] ?? track}» وجود ندارد.`;
     case "NO_VERIFIED_PAYSLIP_PERIODS": return "هیچ ردیف فیش حقوقیِ تأییدشده‌ای ثبت نشده است.";
     case "NO_VERIFIED_COMPARABLE_BASE_WAGE": return "مزد پایه قابل‌مقایسه با مبنای روشن در فیش‌ها ثبت نشده است.";
+    case "EMPLOYMENT_PERIOD_NOT_VERIFIED": return "دوره اشتغال مورد استفاده هنوز توسط کارشناس تأیید نشده است.";
+    case "EMPLOYMENT_PERIOD_ORDER_EVIDENCE_MISSING": return "برای دوره اشتغال، پیوند فعال به حکم کارگزینی یا قرارداد تأییدشده ثبت نشده است.";
     case "NO_VERIFIED_SOCIAL_SECURITY_PERIODS": return "هیچ ردیف تأییدشده‌ای از سوابق بیمه وجود ندارد.";
     case "UNREVIEWED_SOCIAL_SECURITY_ROWS": return "برخی ردیف‌های سوابق بیمه هنوز بازبینی نشده‌اند.";
     case "SERVICE_EVIDENCE_NOT_VERIFIED": return `سند مادر ردیف بیمه ${track ?? ""} تأییدشده نیست.`;

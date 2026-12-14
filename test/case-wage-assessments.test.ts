@@ -5,6 +5,9 @@ import {
   createWageAssessmentSchema,
   createWagePayPeriodSchema,
   createWageServicePeriodSchema,
+  createAssessmentEmploymentPeriodSchema,
+  updateAssessmentEmploymentPeriodSchema,
+  reviewAssessmentEmploymentPeriodSchema,
   wagePeriodsOverlap,
   wagePeriodContainsInterval,
   getJalaliYearFromIsoDate,
@@ -205,5 +208,53 @@ describe("Jalali year resolution for the annual wage engine", () => {
   it("rejects malformed or impossible ISO dates instead of guessing a Jalali year", () => {
     expect(getJalaliYearFromIsoDate("2025-02-30")).toBeNull();
     expect(getJalaliYearFromIsoDate("not-a-date")).toBeNull();
+  });
+});
+
+
+describe("assessment employment-period validation", () => {
+  it("accepts a sourced employment period with an open end date", () => {
+    expect(createAssessmentEmploymentPeriodSchema.safeParse({
+      startDate: "2020-01-01",
+      positionTitle: "راننده",
+      recordedJobGroup: 7,
+      contractReference: "حکم ۱۲۳",
+    }).success).toBe(true);
+  });
+
+  it("rejects an employment period whose end date precedes its start", () => {
+    expect(createAssessmentEmploymentPeriodSchema.safeParse({
+      startDate: "2020-03-01",
+      endDate: "2020-02-29",
+    }).success).toBe(false);
+  });
+
+  it("rejects groups outside 1–20 in employment history", () => {
+    expect(createAssessmentEmploymentPeriodSchema.safeParse({
+      startDate: "2020-01-01",
+      recordedJobGroup: 21,
+    }).success).toBe(false);
+  });
+
+  it("requires at least one field in an employment-period update", () => {
+    expect(updateAssessmentEmploymentPeriodSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("accepts clearing an employment end date", () => {
+    expect(updateAssessmentEmploymentPeriodSchema.safeParse({ endDate: null }).success).toBe(true);
+  });
+
+  it("rejects reversed dates in an update payload", () => {
+    expect(updateAssessmentEmploymentPeriodSchema.safeParse({
+      startDate: "2020-03-01",
+      endDate: "2020-02-29",
+    }).success).toBe(false);
+  });
+
+  it("accepts a review decision with a human review note", () => {
+    expect(reviewAssessmentEmploymentPeriodSchema.safeParse({
+      evidenceStatus: "VERIFIED",
+      reviewNote: "با حکم کارگزینی تطبیق شد.",
+    }).success).toBe(true);
   });
 });
