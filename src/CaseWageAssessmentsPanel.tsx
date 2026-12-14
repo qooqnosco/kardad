@@ -103,7 +103,7 @@ const trackLabels: Record<string, string> = {
 };
 
 function translateBlocker(code: string): string {
-  const [key, track, detail] = code.split(":");
+  const [key, track, detail, group] = code.split(":");
   switch (key) {
     case "MISSING_TRACK": return `بازه‌های ${trackLabels[track] ?? "یکی از مسیرهای محاسبه"} ثبت نشده است.`;
     case "MISSING_GROUP": return `گروه ثبت‌شده یا گروه تشخیصی در ${trackLabels[track] ?? "مسیر مربوط"} ناقص است.`;
@@ -127,7 +127,18 @@ function translateBlocker(code: string): string {
     case "EMPLOYER_ANNUAL_COEFFICIENT_OR_BASE_MISSING": return "ضریب سالانه یا مبلغ پایه جدول مزد کارفرما ناقص است.";
     case "EMPLOYER_GROUP_WAGE_ROW_MISSING": return `ردیف مزد گروه ${detail ?? ""} در جدول کارفرما موجود نیست.`;
     case "EMPLOYER_GROUP_SENIORITY_RATE_MISSING": return `نرخ پایه سنوات گروه ${detail ?? ""} در جدول کارفرما موجود نیست.`;
-    case "NATIONAL_SOURCE_NOT_VERIFIED": return "نسخه منبع طرح کشوری تأیید نشده است.";
+    case "EMPLOYER_SOURCE_OUTSIDE_PERIOD": return "تاریخ اعتبار دفترچه کارفرما تمام بازه انتخاب‌شده را پوشش نمی‌دهد.";
+    case "NATIONAL_SOURCE_NOT_VERIFIED": return "نسخه منبع طرح کشوری تأیید یا تصویب نشده است.";
+    case "NATIONAL_SOURCE_DOCUMENT_NOT_VERIFIED": return "سند رسمیِ مرجع نسخه کشوری به‌طور مستقل تأیید نشده است.";
+    case "NATIONAL_SOURCE_OUTSIDE_PERIOD": return "تاریخ اعتبار منبع کشوری تمام بازه انتخاب‌شده را پوشش نمی‌دهد.";
+    case "NATIONAL_SOURCE_DATA_MISSING": return "داده ساختاریافته برای نسخه منبع کشوری ثبت نشده است.";
+    case "NATIONAL_SOURCE_DATA_INVALID": return "ساختار داده منبع کشوری با قرارداد معتبر سامانه سازگار نیست.";
+    case "NATIONAL_SOURCE_YEAR_MISSING": return `برای سال ${detail ?? ""} داده مزد در منبع کشوری وجود ندارد.`;
+    case "NATIONAL_GROUP_WAGE_MISSING": return `مزد شغل گروه ${group ?? "موردنیاز"} در سال ${detail ?? ""} در منبع کشوری ثبت نشده است.`;
+    case "NATIONAL_GROUP_SENIORITY_MISSING": return `پایه سنوات گروه ${group ?? "موردنیاز"} در سال ${detail ?? ""} در منبع کشوری ثبت نشده است.`;
+    case "NATIONAL_1399_H1_SPLIT_REQUIRED": return "بازه بیمه از مرز پایان سه‌ماهه اول سال ۱۳۹۹ عبور می‌کند و باید به دو بازه جدا شکسته شود.";
+    case "NATIONAL_1399_H1_RULE_MISSING": return "اصلاحیه سه‌ماهه اول سال ۱۳۹۹ در نسخه منبع کشوری ثبت نشده است.";
+    case "NATIONAL_1399_H1_GROUP_DATA_MISSING": return `داده مزد یا پایه سنوات گروه ${detail ?? "موردنیاز"} برای سه‌ماهه اول سال ۱۳۹۹ ناقص است.`;
     default: return "یک مانع داده‌ای وجود دارد که باید توسط کارشناس بررسی شود.";
   }
 }
