@@ -42,7 +42,7 @@ describe("case wage assessment input validation", () => {
       calculationTrack: "EMPLOYER_HANDBOOK",
       periodStart: "2020-01-01",
       periodEnd: "2020-12-31",
-      employerAssignedGroup: 7,
+      recordedGroup: 7,
       expertAssessedGroup: 8,
       sourceVersionId: id,
     });
@@ -51,7 +51,7 @@ describe("case wage assessment input validation", () => {
       calculationTrack: "NATIONAL_SCHEME",
       periodStart: "2020-01-01",
       periodEnd: "2020-12-31",
-      employerAssignedGroup: 5,
+      recordedGroup: 5,
       expertAssessedGroup: 6,
       sourceVersionId: "00000000-0000-4000-8000-000000000003",
     });
@@ -64,7 +64,7 @@ describe("case wage assessment input validation", () => {
       calculationTrack: "EMPLOYER_HANDBOOK",
       periodStart: "2020-01-01",
       sourceVersionId: id,
-      employerAssignedGroup: 7,
+      recordedGroup: 7,
       expertAssessedGroup: 8,
     }).success).toBe(false);
   });
@@ -75,7 +75,7 @@ describe("case wage assessment input validation", () => {
       calculationTrack: "NATIONAL_SCHEME",
       periodStart: "2020-01-01",
       sourceVersionId: id,
-      employerAssignedGroup: 21,
+      recordedGroup: 21,
     }).success).toBe(false);
   });
 

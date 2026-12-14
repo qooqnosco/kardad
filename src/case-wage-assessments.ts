@@ -37,7 +37,7 @@ export const createWageAssessmentPeriodSchema = z.object({
   periodEnd: dateSchema.nullable().optional(),
   employerJobTitle: z.string().trim().max(300).nullable().optional(),
   expertJobTitle: z.string().trim().max(300).nullable().optional(),
-  employerAssignedGroup: z.number().int().min(1).max(20).nullable().optional(),
+  recordedGroup: z.number().int().min(1).max(20).nullable().optional(),
   expertAssessedGroup: z.number().int().min(1).max(20).nullable().optional(),
   sourceVersionId: z.string().uuid(),
   rationale: z.string().trim().max(5000).optional(),
@@ -481,13 +481,13 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         c.env.DB.prepare(
           `INSERT INTO case_wage_assessment_periods
            (id, assessment_id, employment_period_id, calculation_track, period_start, period_end,
-            employer_job_title, expert_job_title, employer_assigned_group, expert_assessed_group,
+            employer_job_title, expert_job_title, recorded_group, expert_assessed_group,
             handbook_version_id, national_scheme_version_id, rationale, review_status, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEEDS_REVIEW', ?)`,
         ).bind(
           periodId, assessmentId, input.employmentPeriodId ?? null, input.calculationTrack,
           input.periodStart, input.periodEnd ?? null, input.employerJobTitle ?? null,
-          input.expertJobTitle ?? null, input.employerAssignedGroup ?? null,
+          input.expertJobTitle ?? null, input.recordedGroup ?? null,
           input.expertAssessedGroup ?? null,
           input.calculationTrack === "EMPLOYER_HANDBOOK" ? input.sourceVersionId : null,
           input.calculationTrack === "NATIONAL_SCHEME" ? input.sourceVersionId : null,
@@ -887,7 +887,7 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         continue;
       }
       for (const row of trackRows) {
-        if (row.employer_assigned_group == null || row.expert_assessed_group == null) {
+        if (row.recorded_group == null || row.expert_assessed_group == null) {
           blockers.push(`MISSING_GROUP:${track}:${String(row.id)}`);
         }
         if (!row.employment_period_id) blockers.push(`PERIOD_NOT_LINKED_TO_EMPLOYMENT:${track}:${String(row.id)}`);
@@ -967,7 +967,7 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         if (!source?.multiplier_decimal || source.base_salary_rial_hundredths === null || source.base_salary_rial_hundredths <= 0) {
           blockers.push(`EMPLOYER_ANNUAL_COEFFICIENT_OR_BASE_MISSING:${String(row.id)}`);
         }
-        const groups = [row.employer_assigned_group, row.expert_assessed_group]
+        const groups = [row.recorded_group, row.expert_assessed_group]
           .filter((value): value is number => Number.isInteger(value));
         if (groups.length === 2) {
           const wageRows = await c.env.DB.prepare(
