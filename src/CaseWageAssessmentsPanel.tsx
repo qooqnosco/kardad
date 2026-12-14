@@ -266,10 +266,39 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
     try {
       const response = await fetch(`/api/wage-assessments/${encodeURIComponent(assessmentId)}`, { credentials: "same-origin" });
       if (!response.ok) throw new Error(await readError(response, "دریافت سوابق اشتغال ناموفق بود."));
-      const body = await response.json() as { employmentPeriods?: EmploymentPeriod[] };
+      const body = await response.json() as {
+        employmentPeriods?: EmploymentPeriod[];
+        calculationRuns?: SavedCalculationRun[];
+      };
       setEmploymentByAssessment((current) => ({
         ...current,
         [assessmentId]: { loading: false, loaded: true, periods: body.employmentPeriods ?? [] },
+      }));
+      const restored: Partial<Record<CalculationTrack, WageAssessmentTrackResult>> = {};
+      let actualPaidBaselineComplete = false;
+      let savedStatus = "";
+      for (const run of body.calculationRuns ?? []) {
+        if (!run.result_snapshot_json) continue;
+        try {
+          const snapshot = JSON.parse(run.result_snapshot_json) as {
+            calculation?: WageAssessmentTrackResult;
+            actualPaidBaselineComplete?: boolean;
+          };
+          if (snapshot.calculation) restored[run.calculation_track] = snapshot.calculation;
+          actualPaidBaselineComplete ||= Boolean(snapshot.actualPaidBaselineComplete);
+          savedStatus = run.status;
+        } catch {
+          // A malformed legacy snapshot must not prevent the rest of the assessment from loading.
+        }
+      }
+      setCalculationByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          loading: false,
+          ...(Object.keys(restored).length ? { results: restored } : {}),
+          ...(savedStatus ? { status: savedStatus } : {}),
+          actualPaidBaselineComplete,
+        },
       }));
     } catch (caught) {
       setEmploymentByAssessment((current) => ({
