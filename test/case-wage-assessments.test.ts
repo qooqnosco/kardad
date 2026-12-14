@@ -6,6 +6,7 @@ import {
   createWagePayPeriodSchema,
   createWageServicePeriodSchema,
   wagePeriodsOverlap,
+  wagePeriodContainsInterval,
 } from "../src/case-wage-assessments";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -37,6 +38,7 @@ describe("case wage assessment input validation", () => {
 
   it("requires a separate valid source reference for each calculation track", () => {
     const employer = createWageAssessmentPeriodSchema.safeParse({
+      employmentPeriodId: "00000000-0000-4000-8000-000000000004",
       calculationTrack: "EMPLOYER_HANDBOOK",
       periodStart: "2020-01-01",
       periodEnd: "2020-12-31",
@@ -45,6 +47,7 @@ describe("case wage assessment input validation", () => {
       sourceVersionId: id,
     });
     const national = createWageAssessmentPeriodSchema.safeParse({
+      employmentPeriodId: "00000000-0000-4000-8000-000000000004",
       calculationTrack: "NATIONAL_SCHEME",
       periodStart: "2020-01-01",
       periodEnd: "2020-12-31",
@@ -56,8 +59,19 @@ describe("case wage assessment input validation", () => {
     expect(national.success).toBe(true);
   });
 
+  it("requires an employment-period link for each wage-track period", () => {
+    expect(createWageAssessmentPeriodSchema.safeParse({
+      calculationTrack: "EMPLOYER_HANDBOOK",
+      periodStart: "2020-01-01",
+      sourceVersionId: id,
+      employerAssignedGroup: 7,
+      expertAssessedGroup: 8,
+    }).success).toBe(false);
+  });
+
   it("rejects job groups outside the 1–20 wage-group range", () => {
     expect(createWageAssessmentPeriodSchema.safeParse({
+      employmentPeriodId: "00000000-0000-4000-8000-000000000004",
       calculationTrack: "NATIONAL_SCHEME",
       periodStart: "2020-01-01",
       sourceVersionId: id,
@@ -83,14 +97,39 @@ describe("case wage assessment input validation", () => {
     }).success).toBe(false);
   });
 
+  it("accepts a verified-service row linked to the assessed employment period", () => {
+    expect(createWageServicePeriodSchema.safeParse({
+      evidenceId: id,
+      employmentPeriodId: "00000000-0000-4000-8000-000000000004",
+      periodStart: "2020-02-01",
+      periodEnd: "2020-02-29",
+      insuredDays: 29,
+      reportedWageRialHundredths: 125000000,
+    }).success).toBe(true);
+  });
+
   it("rejects social-security days above the inclusive calendar interval", () => {
     expect(createWageServicePeriodSchema.safeParse({
       evidenceId: id,
+      employmentPeriodId: "00000000-0000-4000-8000-000000000004",
       periodStart: "2020-02-01",
       periodEnd: "2020-02-29",
       insuredDays: 30,
     }).success).toBe(false);
   });
+  it("requires a service record to fit wholly inside one wage timeline segment", () => {
+    const segment = { period_start: "2020-01-01", period_end: "2020-12-31" };
+    expect(wagePeriodContainsInterval(segment, {
+      period_start: "2020-02-01", period_end: "2020-02-29",
+    })).toBe(true);
+    expect(wagePeriodContainsInterval(segment, {
+      period_start: "2020-12-20", period_end: "2021-01-10",
+    })).toBe(false);
+    expect(wagePeriodContainsInterval(segment, {
+      period_start: "2021-01-01", period_end: "2021-01-31",
+    })).toBe(false);
+  });
+
 });
 
 describe("assessment timeline overlap detection", () => {
