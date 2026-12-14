@@ -20,6 +20,9 @@ type WageAssessment = {
   assessment_date: string;
   status: string;
   current_wage_amount_rial_hundredths: number | null;
+  current_wage_unit: "RIAL_PER_DAY" | "RIAL_PER_MONTH";
+  current_wage_period_start: string | null;
+  current_wage_period_end: string | null;
 };
 
 type Readiness = {
@@ -655,6 +658,19 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                   <span className={`question-status question-${assessment.status.toLowerCase()}`}>{statusLabels[assessment.status] ?? "وضعیت نامشخص"}</span>
                 </div>
                 <p className="question-text">نسخه {assessment.revision_number} · تاریخ ارزیابی: {assessment.assessment_date}</p>
+                {assessment.current_wage_amount_rial_hundredths !== null && (
+                  <p className="privacy-note">
+                    آخرین مزد ثبت‌شده: {new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(
+                      assessment.current_wage_amount_rial_hundredths / 100,
+                    )} ریال {assessment.current_wage_unit === "RIAL_PER_DAY" ? "روزانه" : "ماهانه"}
+                    {assessment.current_wage_period_start
+                      ? " · معتبر از " + assessment.current_wage_period_start
+                      : ""}
+                    {assessment.current_wage_period_end
+                      ? " تا " + assessment.current_wage_period_end
+                      : ""}
+                  </p>
+                )}
                 <div className="form-actions assessment-actions">
                   <button className="secondary-button action-manage-employment" type="button" onClick={() => void loadEmploymentPeriods(assessment.id)} disabled={employmentByAssessment[assessment.id]?.loading}>
                     {employmentByAssessment[assessment.id]?.loading ? "در حال دریافت..." : employmentByAssessment[assessment.id]?.loaded ? "به‌روزرسانی سوابق اشتغال" : "مدیریت سوابق اشتغال"}
