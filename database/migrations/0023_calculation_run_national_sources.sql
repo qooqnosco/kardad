@@ -12,3 +12,23 @@ CREATE TABLE IF NOT EXISTS calculation_run_national_sources (
 
 CREATE INDEX IF NOT EXISTS idx_calculation_run_national_sources_version
   ON calculation_run_national_sources(wage_source_version_id, calculation_run_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_calculation_run_national_source_track
+BEFORE INSERT ON calculation_run_national_sources
+WHEN COALESCE((SELECT assessment_id FROM calculation_runs WHERE id = NEW.calculation_run_id), '') = ''
+  OR (SELECT calculation_track FROM calculation_runs WHERE id = NEW.calculation_run_id) <> 'NATIONAL_SCHEME'
+BEGIN
+  SELECT RAISE(ABORT, 'national_source_requires_national_track');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_calculation_run_national_source_type
+BEFORE INSERT ON calculation_run_national_sources
+WHEN COALESCE((
+  SELECT ws.source_type
+  FROM wage_source_versions wsv
+  JOIN wage_sources ws ON ws.id = wsv.source_id
+  WHERE wsv.id = NEW.wage_source_version_id
+), '') <> 'NATIONAL_SCHEME'
+BEGIN
+  SELECT RAISE(ABORT, 'national_source_type_mismatch');
+END;
