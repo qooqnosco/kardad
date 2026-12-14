@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createWageAssessmentEvidenceSchema,
   createWageAssessmentPeriodSchema,
+  updateWageAssessmentPeriodSchema,
   createWageAssessmentSchema,
   createWagePayPeriodSchema,
   createWageServicePeriodSchema,
@@ -255,6 +256,39 @@ describe("assessment employment-period validation", () => {
     expect(reviewAssessmentEmploymentPeriodSchema.safeParse({
       evidenceStatus: "VERIFIED",
       reviewNote: "با حکم کارگزینی تطبیق شد.",
+    }).success).toBe(true);
+  });
+});
+
+
+describe("wage assessment period update validation", () => {
+  it("accepts a partial update that changes a recorded or expert group", () => {
+    expect(updateWageAssessmentPeriodSchema.safeParse({ recordedGroup: 8, expertAssessedGroup: 9 }).success).toBe(true);
+  });
+
+  it("allows clearing an optional job title or rationale", () => {
+    expect(updateWageAssessmentPeriodSchema.safeParse({ expertJobTitle: null, rationale: null }).success).toBe(true);
+  });
+
+  it("rejects an empty update", () => {
+    expect(updateWageAssessmentPeriodSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("rejects groups outside the supported 1–20 range", () => {
+    expect(updateWageAssessmentPeriodSchema.safeParse({ expertAssessedGroup: 21 }).success).toBe(false);
+  });
+
+  it("rejects reversed date ranges when both endpoints are supplied", () => {
+    expect(updateWageAssessmentPeriodSchema.safeParse({
+      periodStart: "2025-06-01",
+      periodEnd: "2025-05-31",
+    }).success).toBe(false);
+  });
+
+  it("accepts changing the source or track independently", () => {
+    expect(updateWageAssessmentPeriodSchema.safeParse({
+      calculationTrack: "NATIONAL_SCHEME",
+      sourceVersionId: "00000000-0000-4000-8000-000000000001",
     }).success).toBe(true);
   });
 });

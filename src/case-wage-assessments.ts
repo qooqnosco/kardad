@@ -54,6 +54,27 @@ export const createWageAssessmentPeriodSchema = z.object({
   }
 });
 
+export const updateWageAssessmentPeriodSchema = z.object({
+  employmentPeriodId: z.string().uuid().optional(),
+  calculationTrack: z.enum(["EMPLOYER_HANDBOOK", "NATIONAL_SCHEME"]).optional(),
+  periodStart: dateSchema.optional(),
+  periodEnd: dateSchema.nullable().optional(),
+  employerJobTitle: z.string().trim().max(300).nullable().optional(),
+  expertJobTitle: z.string().trim().max(300).nullable().optional(),
+  recordedGroup: z.number().int().min(1).max(20).nullable().optional(),
+  expertAssessedGroup: z.number().int().min(1).max(20).nullable().optional(),
+  sourceVersionId: z.string().uuid().optional(),
+  rationale: z.string().trim().max(5000).nullable().optional(),
+}).strict().superRefine((input, ctx) => {
+  if (Object.keys(input).length === 0) {
+    ctx.addIssue({ code: "custom", message: "At least one field must be provided." });
+  }
+  if (input.periodStart && input.periodEnd && input.periodEnd !== null &&
+      input.periodEnd < input.periodStart) {
+    ctx.addIssue({ code: "custom", message: "Period end must not precede start.", path: ["periodEnd"] });
+  }
+});
+
 export const createWageAssessmentEvidenceSchema = z.object({
   documentId: z.string().uuid(),
   evidenceRole: z.enum([
@@ -1086,6 +1107,196 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         c.get("requestId"), now),
     ]);
     return c.json({ evidenceId, reviewStatus: parsed.data.reviewStatus });
+  });
+
+  app.patch("/api/wage-assessments/:assessmentId/periods/:periodId", async (c) => {
+    const user = await getSessionUser(c.env.DB, c.req.raw);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const roles = await getRoles(c.env.DB, user.id);
+    const assessmentId = c.req.param("assessmentId");
+    const periodId = c.req.param("periodId");
+    const access = await canAccessAssessment(c.env.DB, user.id, roles.has("SYSTEM_ADMIN"), assessmentId, true);
+    if ("error" in access) return c.json({ error: access.error }, access.status);
+
+    const bounded = await readJsonBody(c.req.raw);
+    if (!bounded.ok) return c.json({ error: bounded.error }, bounded.status);
+    const parsed = updateWageAssessmentPeriodSchema.safeParse(bounded.body);
+    if (!parsed.success) return c.json({ error: "VALIDATION_FAILED", issues: parsed.error.issues }, 422);
+
+    const current = await c.env.DB.prepare(
+      `SELECT id, employment_period_id, calculation_track, period_start, period_end,
+              employer_job_title, expert_job_title, recorded_group, expert_assessed_group,
+              handbook_version_id, national_scheme_version_id, rationale, review_status
+       FROM case_wage_assessment_periods
+       WHERE id = ? AND assessment_id = ? LIMIT 1`,
+    ).bind(periodId, assessmentId).first<{
+      id: string;
+      employment_period_id: string | null;
+      calculation_track: "EMPLOYER_HANDBOOK" | "NATIONAL_SCHEME";
+      period_start: string;
+      period_end: string | null;
+      employer_job_title: string | null;
+      expert_job_title: string | null;
+      recorded_group: number | null;
+      expert_assessed_group: number | null;
+      handbook_version_id: string | null;
+      national_scheme_version_id: string | null;
+      rationale: string | null;
+      review_status: string;
+    }>();
+    if (!current) return c.json({ error: "ASSESSMENT_PERIOD_NOT_FOUND" }, 404);
+
+    const priorRuns = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM calculation_runs WHERE assessment_id = ?",
+    ).bind(assessmentId).first<{ count: number }>();
+    if ((priorRuns?.count ?? 0) > 0) {
+      return c.json({ error: "ASSESSMENT_HAS_CALCULATION_RUNS_CREATE_REVISION" }, 409);
+    }
+
+    const has = (key: keyof typeof parsed.data) =>
+      Object.prototype.hasOwnProperty.call(parsed.data, key);
+    const input = parsed.data;
+    const calculationTrack = input.calculationTrack ?? current.calculation_track;
+    const employmentPeriodId = input.employmentPeriodId ?? current.employment_period_id;
+    const periodStart = input.periodStart ?? current.period_start;
+    const periodEnd = has("periodEnd") ? input.periodEnd ?? null : current.period_end;
+    const employerJobTitle = has("employerJobTitle") ? input.employerJobTitle ?? null : current.employer_job_title;
+    const expertJobTitle = has("expertJobTitle") ? input.expertJobTitle ?? null : current.expert_job_title;
+    const recordedGroup = has("recordedGroup") ? input.recordedGroup ?? null : current.recorded_group;
+    const expertAssessedGroup = has("expertAssessedGroup") ? input.expertAssessedGroup ?? null : current.expert_assessed_group;
+    const rationale = has("rationale") ? input.rationale ?? null : current.rationale;
+    const existingSourceVersionId = current.calculation_track === "EMPLOYER_HANDBOOK"
+      ? current.handbook_version_id
+      : current.national_scheme_version_id;
+    const sourceVersionId = input.sourceVersionId ??
+      (calculationTrack === current.calculation_track ? existingSourceVersionId : null);
+
+    if (!employmentPeriodId) return c.json({ error: "EMPLOYMENT_PERIOD_REQUIRED" }, 422);
+    if (!sourceVersionId) return c.json({ error: "SOURCE_VERSION_REQUIRED" }, 422);
+    if (periodEnd !== null && periodEnd < periodStart) {
+      return c.json({ error: "ASSESSMENT_PERIOD_END_BEFORE_START" }, 422);
+    }
+
+    const employment = await c.env.DB.prepare(
+      "SELECT id, start_date, end_date FROM employment_periods WHERE id = ? AND worker_id = ? AND employer_id = ? LIMIT 1",
+    ).bind(employmentPeriodId, access.assessment.worker_id, access.assessment.employer_id)
+      .first<{ id: string; start_date: string; end_date: string | null }>();
+    if (!employment || periodStart < employment.start_date ||
+        (employment.end_date !== null &&
+          (periodEnd === null || periodEnd > employment.end_date))) {
+      return c.json({ error: "EMPLOYMENT_PERIOD_MISMATCH_OR_DATE_OUTSIDE" }, 422);
+    }
+
+    if (calculationTrack === "EMPLOYER_HANDBOOK") {
+      const source = await c.env.DB.prepare(
+        `SELECT hv.id, hv.effective_from, hv.effective_to, hv.status, catalog.employer_id
+         FROM handbook_versions hv
+         JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
+         WHERE hv.id = ? LIMIT 1`,
+      ).bind(sourceVersionId).first<{
+        id: string; effective_from: string; effective_to: string | null;
+        status: string; employer_id: string;
+      }>();
+      if (!source || source.employer_id !== access.assessment.employer_id) {
+        return c.json({ error: "HANDBOOK_VERSION_NOT_FOR_EMPLOYER" }, 422);
+      }
+      if (source.status === "RETIRED" || source.effective_from > periodStart ||
+          (source.effective_to !== null && (periodEnd === null || source.effective_to < periodEnd))) {
+        return c.json({ error: "HANDBOOK_VERSION_OUTSIDE_PERIOD" }, 422);
+      }
+    } else {
+      const source = await c.env.DB.prepare(
+        `SELECT wsv.id, wsv.effective_from, wsv.effective_to, wsv.data_status, ws.source_type
+         FROM wage_source_versions wsv
+         JOIN wage_sources ws ON ws.id = wsv.source_id
+         WHERE wsv.id = ? LIMIT 1`,
+      ).bind(sourceVersionId).first<{
+        id: string; effective_from: string; effective_to: string | null;
+        data_status: string; source_type: string;
+      }>();
+      if (!source || source.source_type !== "NATIONAL_SCHEME" || source.data_status === "REJECTED") {
+        return c.json({ error: "NATIONAL_SCHEME_VERSION_INVALID" }, 422);
+      }
+      if (source.effective_from > periodStart ||
+          (source.effective_to !== null && (periodEnd === null || source.effective_to < periodEnd))) {
+        return c.json({ error: "NATIONAL_SCHEME_VERSION_OUTSIDE_PERIOD" }, 422);
+      }
+    }
+
+    const overlaps = await c.env.DB.prepare(
+      `SELECT id, period_start, period_end FROM case_wage_assessment_periods
+       WHERE assessment_id = ? AND calculation_track = ? AND id <> ?`,
+    ).bind(assessmentId, calculationTrack, periodId)
+      .all<{ id: string; period_start: string; period_end: string | null }>();
+    if ((overlaps.results ?? []).some((row) => wagePeriodsOverlap(
+      { period_start: row.period_start, period_end: row.period_end },
+      { period_start: periodStart, period_end: periodEnd },
+    ))) return c.json({ error: "ASSESSMENT_PERIOD_OVERLAP" }, 409);
+
+    const changed = employmentPeriodId !== current.employment_period_id ||
+      calculationTrack !== current.calculation_track ||
+      periodStart !== current.period_start || periodEnd !== current.period_end ||
+      employerJobTitle !== current.employer_job_title || expertJobTitle !== current.expert_job_title ||
+      recordedGroup !== current.recorded_group || expertAssessedGroup !== current.expert_assessed_group ||
+      (calculationTrack === "EMPLOYER_HANDBOOK" ? sourceVersionId !== current.handbook_version_id
+        : sourceVersionId !== current.national_scheme_version_id) ||
+      rationale !== current.rationale;
+    if (!changed) {
+      return c.json({ periodId, reviewStatus: current.review_status, reviewReset: false });
+    }
+
+    const now = new Date().toISOString();
+    const statements = [
+      c.env.DB.prepare(
+        `UPDATE case_wage_assessment_periods
+         SET employment_period_id = ?, calculation_track = ?, period_start = ?, period_end = ?,
+             employer_job_title = ?, expert_job_title = ?, recorded_group = ?,
+             expert_assessed_group = ?, handbook_version_id = ?, national_scheme_version_id = ?,
+             rationale = ?, review_status = 'NEEDS_REVIEW', reviewed_by = NULL, reviewed_at = NULL
+         WHERE id = ? AND assessment_id = ?`,
+      ).bind(
+        employmentPeriodId, calculationTrack, periodStart, periodEnd,
+        employerJobTitle, expertJobTitle, recordedGroup, expertAssessedGroup,
+        calculationTrack === "EMPLOYER_HANDBOOK" ? sourceVersionId : null,
+        calculationTrack === "NATIONAL_SCHEME" ? sourceVersionId : null,
+        rationale, periodId, assessmentId,
+      ),
+      c.env.DB.prepare(
+        `INSERT INTO case_assessment_employment_periods
+         (assessment_id, employment_period_id, linked_by, linked_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(assessment_id, employment_period_id) DO NOTHING`,
+      ).bind(assessmentId, employmentPeriodId, user.id, now),
+      c.env.DB.prepare(
+        `DELETE FROM case_assessment_employment_periods
+         WHERE assessment_id = ? AND employment_period_id = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM case_wage_assessment_periods
+             WHERE assessment_id = ? AND employment_period_id = ?
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM case_wage_service_periods
+             WHERE assessment_id = ? AND employment_period_id = ?
+           )`,
+      ).bind(
+        assessmentId, current.employment_period_id ?? "",
+        assessmentId, current.employment_period_id ?? "",
+        assessmentId, current.employment_period_id ?? "",
+      ),
+      c.env.DB.prepare(
+        "UPDATE case_wage_assessments SET status = 'NEEDS_REVIEW', updated_at = ? WHERE id = ?",
+      ).bind(now, assessmentId),
+      auditStatement(c.env.DB, user.id, "CASE_WAGE_ASSESSMENT_PERIOD_UPDATED",
+        "CASE_WAGE_ASSESSMENT_PERIOD", periodId,
+        { assessmentId, changedFields: Object.keys(input), reviewReset: true },
+        c.get("requestId"), now),
+    ];
+    try {
+      await c.env.DB.batch(statements);
+    } catch {
+      return c.json({ error: "ASSESSMENT_PERIOD_UPDATE_FAILED" }, 409);
+    }
+    return c.json({ periodId, reviewStatus: "NEEDS_REVIEW", reviewReset: true, updatedAt: now });
   });
 
   app.patch("/api/wage-assessments/:assessmentId/periods/:periodId/review", async (c) => {

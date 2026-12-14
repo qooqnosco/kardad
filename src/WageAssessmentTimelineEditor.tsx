@@ -126,6 +126,11 @@ async function responseError(response: Response, fallback: string): Promise<stri
       NATIONAL_SCHEME_VERSION_INVALID: "نسخه منبع کشوری معتبر نیست.",
       NATIONAL_SCHEME_VERSION_OUTSIDE_PERIOD: "تاریخ اعتبار منبع کشوری همه بازه انتخاب‌شده را پوشش نمی‌دهد.",
       ASSESSMENT_PERIOD_NOT_FOUND: "بازه مورد نظر پیدا نشد.",
+      ASSESSMENT_PERIOD_END_BEFORE_START: "تاریخ پایان نمی‌تواند پیش از تاریخ شروع باشد.",
+      ASSESSMENT_HAS_CALCULATION_RUNS_CREATE_REVISION: "برای حفظ سوابق محاسبات قبلی، پس از اجرای محاسبه باید نسخه جدیدی از ارزیابی بسازید.",
+      ASSESSMENT_PERIOD_UPDATE_FAILED: "اصلاح بازه انجام نشد؛ یکپارچگی منبع و بازه را بررسی کنید.",
+      EMPLOYMENT_PERIOD_REQUIRED: "انتخاب یک دوره اشتغال الزامی است.",
+      SOURCE_VERSION_REQUIRED: "نسخه منبع برای مسیر انتخاب‌شده الزامی است.",
     };
     return body.error ? messages[body.error] ?? fallback : fallback;
   } catch {
