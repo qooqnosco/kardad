@@ -721,8 +721,8 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                                 <tr>
                                   <th>دوره</th>
                                   <th>گروه شرکت ← تشخیصی</th>
-                                  <th>مزد مبنای شرکت</th>
-                                  <th>مزد مبنای تشخیصی</th>
+                                  <th>مزد مبنای روزانه شرکت</th>
+                                  <th>مزد مبنای روزانه تشخیصی</th>
                                   <th>مزد پایه فیش</th>
                                   <th>اختلاف با پرداخت</th>
                                 </tr>
@@ -750,7 +750,7 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                             </ul>
                           )}
                           <p className="privacy-note">
-                            این خروجی مربوط به مزد مبنا است؛ سایر مزایا هنوز در این اجرای نسخه محاسبه نشده‌اند.
+                            این خروجی مربوط به مزد مبنای روزانه و جمع آن در روزهای بیمه‌شده است؛ سنوات تجمیعی با قاعده سالانه موتور محاسبه شده و سایر مزایا هنوز محاسبه نشده‌اند.
                           </p>
                         </div>
                       );
