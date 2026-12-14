@@ -642,6 +642,88 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                     {!readiness.result.calculationExecutionAvailable && <p className="privacy-note">اتصال موتور نهایی محاسبه و تولید دو خروجی هنوز فعال نشده است؛ این وضعیت فقط آمادگی داده‌ها را نشان می‌دهد.</p>}
                   </div>
                 )}
+                {calculation?.error && (
+                  <div className="form-error inline-error" role="alert" style={{ whiteSpace: "pre-line" }}>
+                    {calculation.error}
+                  </div>
+                )}
+                {calculation?.results && (
+                  <section className="wage-assessment-calculation-results" aria-label="نتایج محاسبه مابه‌التفاوت">
+                    <div className="employment-history-heading">
+                      <strong>نتایج محاسبه مابه‌التفاوت</strong>
+                      <span>{calculation.algorithmVersion ?? "نسخه ثبت‌شده"}</span>
+                    </div>
+                    {!calculation.actualPaidBaselineComplete && (
+                      <p className="privacy-note">
+                        پوشش فیش‌های تأییدشده کامل نیست؛ اختلاف با پرداخت واقعی تا تکمیل مدارک قطعی محسوب نمی‌شود.
+                      </p>
+                    )}
+                    {(["EMPLOYER_HANDBOOK", "NATIONAL_SCHEME"] as const).map((track) => {
+                      const result = calculation.results?.[track];
+                      if (!result) return null;
+                      return (
+                        <div className="wage-assessment-track-result" key={track}>
+                          <h3>{track === "EMPLOYER_HANDBOOK" ? "مسیر دفترچه اختصاصی کارفرما" : "مسیر طرح کشوری"}</h3>
+                          <div className="wage-assessment-result-summary">
+                            <div>
+                              <span>مزد استحقاقی گروه ثبت‌شده</span>
+                              <strong>{formatRialHundredths(result.recordedEntitlementTotalRialHundredths)}</strong>
+                            </div>
+                            <div>
+                              <span>مزد استحقاقی گروه تشخیصی</span>
+                              <strong>{formatRialHundredths(result.expertEntitlementTotalRialHundredths)}</strong>
+                            </div>
+                            <div>
+                              <span>اختلاف تشخیصی با گروه ثبت‌شده</span>
+                              <strong>{formatRialHundredths(result.expertVsRecordedDifferenceRialHundredths)}</strong>
+                            </div>
+                            <div>
+                              <span>اختلاف با مزد پایه پرداختی</span>
+                              <strong>{formatRialHundredths(result.expertVsActualPaidDifferenceRialHundredths)}</strong>
+                            </div>
+                          </div>
+                          <div className="table-scroll wage-assessment-period-table">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>دوره</th>
+                                  <th>گروه شرکت ← تشخیصی</th>
+                                  <th>مزد مبنای شرکت</th>
+                                  <th>مزد مبنای تشخیصی</th>
+                                  <th>مزد پایه فیش</th>
+                                  <th>اختلاف با پرداخت</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {result.periods.map((period) => (
+                                  <tr key={period.servicePeriodId}>
+                                    <td>
+                                      {period.periodStart} تا {period.periodEnd}
+                                      <small>{period.insuredDays.toLocaleString("fa-IR")} روز بیمه</small>
+                                    </td>
+                                    <td>{period.recordedGroup.toLocaleString("fa-IR")} ← {period.expertAssessedGroup.toLocaleString("fa-IR")}</td>
+                                    <td>{formatRialHundredths(period.recordedDailyBaseWageRialHundredths)}</td>
+                                    <td>{formatRialHundredths(period.expertDailyBaseWageRialHundredths)}</td>
+                                    <td>{formatRialHundredths(period.actualPaidDailyBaseWageRialHundredths)}</td>
+                                    <td>{formatRialHundredths(period.expertVsActualPaidDifferenceRialHundredths)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          {result.warnings.length > 0 && (
+                            <ul className="assessment-blocker-list">
+                              {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                            </ul>
+                          )}
+                          <p className="privacy-note">
+                            این خروجی مربوط به مزد مبنا است؛ سایر مزایا هنوز در این اجرای نسخه محاسبه نشده‌اند.
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </section>
+                )}
               </article>
             );
           })}
