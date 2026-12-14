@@ -560,6 +560,7 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
         <div className="question-list">
           {assessments.map((assessment) => {
             const readiness = readinessByAssessment[assessment.id];
+            const calculation = calculationByAssessment[assessment.id];
             return (
               <article className="question-card" key={assessment.id}>
                 <div className="question-card-heading">
