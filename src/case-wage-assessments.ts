@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { getSessionUser, type AuthBindings } from "./auth";
+import { resolveActualPaidDailyBaseWage } from "./data/wage-assessment-payroll";
 
 type RouteVariables = { requestId: string };
 type RouteApp = Hono<{ Bindings: AuthBindings; Variables: RouteVariables }>;
@@ -1124,12 +1125,15 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     const [payRows, serviceRows] = await Promise.all([
       c.env.DB.prepare(
         `SELECT COUNT(*) AS count,
-                SUM(CASE WHEN base_wage_rial_hundredths IS NOT NULL
-                           AND base_wage_basis IS NOT NULL
-                           AND (base_wage_basis <> 'PERIOD_TOTAL' OR COALESCE(paid_days, 0) > 0)
+                SUM(CASE WHEN p.base_wage_rial_hundredths IS NOT NULL
+                           AND p.base_wage_basis IS NOT NULL
+                           AND (p.base_wage_basis <> 'PERIOD_TOTAL' OR COALESCE(p.paid_days, 0) > 0)
                          THEN 1 ELSE 0 END) AS comparable_count
-         FROM case_wage_pay_periods
-         WHERE assessment_id = ? AND review_status = 'VERIFIED'`,
+         FROM case_wage_pay_periods p
+         JOIN case_wage_assessment_evidence e ON e.id = p.evidence_id
+         WHERE p.assessment_id = ?
+           AND p.review_status = 'VERIFIED'
+           AND e.review_status = 'VERIFIED'`,
       ).bind(assessmentId).first<{ count: number; comparable_count: number | null }>(),
       c.env.DB.prepare(
         `SELECT id, employment_period_id, period_start, period_end, insured_days, review_status
@@ -1140,6 +1144,55 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       }>(),
     ]);
     const verifiedServiceRows = (serviceRows.results ?? []).filter((row) => row.review_status === "VERIFIED");
+    const payrollRows = await c.env.DB.prepare(
+      `SELECT p.id, p.period_start, p.period_end, p.paid_days,
+              p.base_wage_rial_hundredths, p.base_wage_basis, p.review_status,
+              e.review_status AS evidence_review_status
+       FROM case_wage_pay_periods p
+       JOIN case_wage_assessment_evidence e ON e.id = p.evidence_id
+       WHERE p.assessment_id = ?
+       ORDER BY p.period_start, p.period_end`,
+    ).bind(assessmentId).all<{
+      id: string;
+      period_start: string;
+      period_end: string;
+      paid_days: number | null;
+      base_wage_rial_hundredths: number | null;
+      base_wage_basis: "DAILY_RATE" | "PERIOD_TOTAL" | null;
+      review_status: "NEEDS_REVIEW" | "VERIFIED" | "REJECTED";
+      evidence_review_status: "NEEDS_REVIEW" | "VERIFIED" | "REJECTED";
+    }>();
+    const payrollEvidence = (payrollRows.results ?? []).map((row) => ({
+      id: row.id,
+      periodStart: row.period_start,
+      periodEnd: row.period_end,
+      paidDays: row.paid_days,
+      baseWageRialHundredths: row.base_wage_rial_hundredths,
+      baseWageBasis: row.base_wage_basis,
+      reviewStatus: row.review_status,
+      evidenceReviewStatus: row.evidence_review_status,
+    }));
+    const actualPaidBaselinePeriods = verifiedServiceRows.map((row) => {
+      const resolution = resolveActualPaidDailyBaseWage(
+        { periodStart: row.period_start, periodEnd: row.period_end },
+        payrollEvidence,
+      );
+      return {
+        servicePeriodId: row.id,
+        insuredDays: row.insured_days,
+        ...resolution,
+      };
+    });
+    const actualPaidBaselineEligibleDays = actualPaidBaselinePeriods.reduce(
+      (total, row) => total + row.insuredDays, 0,
+    );
+    const actualPaidBaselineCoveredDays = actualPaidBaselinePeriods.reduce(
+      (total, row) => total + (row.dailyBaseWageRialHundredths === null ? 0 : row.insuredDays), 0,
+    );
+    const actualPaidBaselineMissingDays =
+      actualPaidBaselineEligibleDays - actualPaidBaselineCoveredDays;
+    const actualPaidBaselineComplete = actualPaidBaselinePeriods.length > 0 &&
+      actualPaidBaselinePeriods.every((row) => row.dailyBaseWageRialHundredths !== null);
     if (!(payRows?.count)) blockers.push("NO_VERIFIED_PAYSLIP_PERIODS");
     if (!(payRows?.comparable_count)) blockers.push("NO_VERIFIED_COMPARABLE_BASE_WAGE");
 
@@ -1257,6 +1310,20 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       assessmentId,
       dataReady: blockers.length === 0,
       blockers: [...new Set(blockers)],
+      actualPaidBaseline: {
+        complete: actualPaidBaselineComplete,
+        eligibleInsuredDays: actualPaidBaselineEligibleDays,
+        coveredInsuredDays: actualPaidBaselineCoveredDays,
+        missingInsuredDays: actualPaidBaselineMissingDays,
+        periods: actualPaidBaselinePeriods.map((row) => ({
+          servicePeriodId: row.servicePeriodId,
+          dailyBaseWageRialHundredths: row.dailyBaseWageRialHundredths,
+          coverageCalendarDays: row.coverageCalendarDays,
+          missingCalendarDays: row.missingCalendarDays,
+          usedPayPeriodIds: row.usedPayPeriodIds,
+          warnings: row.warnings,
+        })),
+      },
       calculationExecutionAvailable: false,
       message: "ورودی‌ها و مدارک بررسی می‌شوند؛ اتصال موتور محاسبه چندبازه‌ای و تولید دو خروجی هنوز تکمیل نشده است.",
     });
