@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { WageAssessmentTimelineEditor } from "./WageAssessmentTimelineEditor";
+import type { WageAssessmentTrackResult } from "./data/wage-assessment-timeline";
 
 type CasePartyLink = {
   id: string;
@@ -36,6 +37,25 @@ type Readiness = {
 };
 
 type ReadinessState = { loading: boolean; result?: Readiness; error?: string };
+
+type CalculationTrack = "EMPLOYER_HANDBOOK" | "NATIONAL_SCHEME";
+type CalculationState = {
+  loading: boolean;
+  error?: string;
+  results?: Partial<Record<CalculationTrack, WageAssessmentTrackResult>>;
+  runIds?: Partial<Record<CalculationTrack, string>>;
+  algorithmVersion?: string;
+  actualPaidBaselineComplete?: boolean;
+  status?: string;
+};
+type SavedCalculationRun = {
+  id: string;
+  calculation_track: CalculationTrack;
+  algorithm_version: string;
+  status: string;
+  result_snapshot_json: string | null;
+  created_at: string;
+};
 
 type EmploymentPeriod = {
   id: string;
@@ -121,6 +141,18 @@ function translateBlocker(code: string): string {
     case "SERVICE_EVIDENCE_NOT_VERIFIED": return `سند مادر ردیف بیمه ${track ?? ""} تأییدشده نیست.`;
     case "SERVICE_PERIOD_NOT_LINKED_TO_EMPLOYMENT": return "یکی از ردیف‌های سوابق بیمه به دوره اشتغال مربوط متصل نشده است.";
     case "SERVICE_PERIOD_JALALI_YEAR_UNRESOLVED": return "سال شمسی یکی از ردیف‌های سابقه بیمه قابل تشخیص نیست.";
+    case "SERVICE_PERIOD_CROSSES_JALALI_YEAR": return "ردیف سابقه بیمه از مرز سال شمسی عبور می‌کند؛ آن را به دو ردیف تقسیم و روزهای بیمه‌شده هر سال را جدا ثبت کنید.";
+    case "GROUP_TIMELINE_GAP":
+    case "GROUP_TIMELINE_DOES_NOT_COVER_YEAR": return `تاریخچه گروه و نسخه منبع در سال ${detail ?? ""} تمام دوره اشتغال را پوشش نمی‌دهد.`;
+    case "GROUP_TIMELINE_OVERLAP": return "بازه‌های گروه‌بندی در تاریخچه اشتغال هم‌پوشانی دارند.";
+    case "MULTIPLE_OR_MISSING_EMPLOYMENT_PERIODS_REQUIRE_REVIEW": return "این نسخه برای اجرای خودکار به یک دوره اشتغال پیوسته و تأییدشده نیاز دارد.";
+    case "PRE_1386_EMPLOYER_TABLE_TIMELINE_REQUIRES_LEGAL_REVIEW": return "استخدام پیش از سال ۱۳۸۶ به بررسی جداگانه قواعد کف مزد نیاز دارد.";
+    case "EMPLOYER_CIRCULAR_MISSING": return `بخشنامه افزایش مزد سال ${track ?? ""} در منابع معتبر سامانه ثبت نشده است.`;
+    case "EMPLOYER_SOURCE_DOCUMENT_NOT_VERIFIED": return "سند مبنای نسخه دفترچه کارفرما تأیید نشده است.";
+    case "EMPLOYER_WAGE_TABLE_UNIT_INVALID": return "واحد یا مقیاس جدول مزد کارفرما با ریال روزانه سازگار نیست.";
+    case "NATIONAL_SOURCE_YEAR_MISSING": return `قاعده سال ${track ?? ""} در نسخه منبع کشوری وجود ندارد.`;
+    case "NATIONAL_1399_H1_SOURCE_MISSING": return "جدول مزد ویژه سه‌ماهه اول ۱۳۹۹ در منبع کشوری کامل نیست.";
+    case "ASSESSMENT_HAS_CALCULATION_RUNS_CREATE_REVISION": return "برای جلوگیری از تغییر نتیجه قبلی، محاسبه جدید باید در نسخه بازنگری‌شده ارزیابی انجام شود.";
     case "SERVICE_PERIOD_NOT_COVERED_BY_TRACK": return `یکی از ردیف‌های بیمه در ${trackLabels[track] ?? "مسیر مربوط"} بازه گروه‌بندی معتبر ندارد.`;
     case "INTRA_YEAR_TRACK_CHANGE": return `تغییر گروه یا نسخه منبع در میانه سال ${detail ?? ""} رخ داده است؛ این وضعیت هنوز به محاسبه روزشمار نیاز دارد.`;
     case "EMPLOYER_SOURCE_NOT_VERIFIED": return "نسخه دفترچه یا جدول مزد کارفرما تأیید نهایی نشده است.";
@@ -177,6 +209,7 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
   const [employmentDrafts, setEmploymentDrafts] = useState<Record<string, EmploymentDraft>>({});
   const [savingEmploymentByAssessment, setSavingEmploymentByAssessment] = useState<Record<string, boolean>>({});
   const [employmentFeedbackByAssessment, setEmploymentFeedbackByAssessment] = useState<Record<string, string>>({});
+  const [calculationByAssessment, setCalculationByAssessment] = useState<Record<string, CalculationState>>({});
 
   const workerOptions = Array.from(new Map<string, CasePartyLink>(
     parties.filter((party) => party.worker_id).map((party): [string, CasePartyLink] => [party.worker_id!, party]),
@@ -186,6 +219,61 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
       .map((party): [string, CasePartyLink] => [party.employer_id!, party]),
   ).values());
 
+  function restoreCalculationRuns(assessmentId: string, runs: SavedCalculationRun[]): void {
+    const restored: Partial<Record<CalculationTrack, WageAssessmentTrackResult>> = {};
+    const runIds: Partial<Record<CalculationTrack, string>> = {};
+    let actualPaidBaselineComplete = false;
+    let savedStatus = "";
+    let algorithmVersion = "";
+    for (const run of runs) {
+      runIds[run.calculation_track] = run.id;
+      algorithmVersion = run.algorithm_version || algorithmVersion;
+      if (!run.result_snapshot_json) continue;
+      try {
+        const snapshot = JSON.parse(run.result_snapshot_json) as {
+          calculation?: WageAssessmentTrackResult;
+          actualPaidBaselineComplete?: boolean;
+        };
+        if (snapshot.calculation) restored[run.calculation_track] = snapshot.calculation;
+        actualPaidBaselineComplete ||= Boolean(snapshot.actualPaidBaselineComplete);
+        savedStatus = run.status;
+      } catch {
+        // Ignore an invalid legacy snapshot; do not make the entire assessment unreadable.
+      }
+    }
+    if (Object.keys(restored).length === 0 && runs.length === 0) {
+      setCalculationByAssessment((current) => {
+        if (!current[assessmentId]?.results) return current;
+        const next = { ...current };
+        delete next[assessmentId];
+        return next;
+      });
+      return;
+    }
+    setCalculationByAssessment((current) => ({
+      ...current,
+      [assessmentId]: {
+        loading: false,
+        ...(Object.keys(restored).length ? { results: restored } : {}),
+        ...(Object.keys(runIds).length ? { runIds } : {}),
+        ...(algorithmVersion ? { algorithmVersion } : {}),
+        ...(savedStatus ? { status: savedStatus } : {}),
+        actualPaidBaselineComplete,
+      },
+    }));
+  }
+
+  async function loadSavedCalculationRuns(assessmentId: string): Promise<void> {
+    try {
+      const response = await fetch(`/api/wage-assessments/${encodeURIComponent(assessmentId)}`, { credentials: "same-origin" });
+      if (!response.ok) return;
+      const body = await response.json() as { calculationRuns?: SavedCalculationRun[] };
+      restoreCalculationRuns(assessmentId, body.calculationRuns ?? []);
+    } catch {
+      // The summary list remains usable when historical calculation details are unavailable.
+    }
+  }
+
   async function refreshAssessments(): Promise<void> {
     setLoading(true);
     setError("");
@@ -193,7 +281,9 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
       const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/wage-assessments`, { credentials: "same-origin" });
       if (!response.ok) throw new Error(await readError(response, "دریافت ارزیابی‌های مزد ناموفق بود."));
       const body = await response.json() as { assessments: WageAssessment[] };
-      setAssessments(body.assessments ?? []);
+      const nextAssessments = body.assessments ?? [];
+      setAssessments(nextAssessments);
+      void Promise.all(nextAssessments.map((assessment) => loadSavedCalculationRuns(assessment.id)));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "دریافت ارزیابی‌های مزد ناموفق بود.");
     } finally {
@@ -246,11 +336,15 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
     try {
       const response = await fetch(`/api/wage-assessments/${encodeURIComponent(assessmentId)}`, { credentials: "same-origin" });
       if (!response.ok) throw new Error(await readError(response, "دریافت سوابق اشتغال ناموفق بود."));
-      const body = await response.json() as { employmentPeriods?: EmploymentPeriod[] };
+      const body = await response.json() as {
+        employmentPeriods?: EmploymentPeriod[];
+        calculationRuns?: SavedCalculationRun[];
+      };
       setEmploymentByAssessment((current) => ({
         ...current,
         [assessmentId]: { loading: false, loaded: true, periods: body.employmentPeriods ?? [] },
       }));
+      restoreCalculationRuns(assessmentId, body.calculationRuns ?? []);
     } catch (caught) {
       setEmploymentByAssessment((current) => ({
         ...current,
@@ -347,6 +441,74 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
     }
   }
 
+  async function runCalculation(assessmentId: string): Promise<void> {
+    setCalculationByAssessment((current) => ({
+      ...current,
+      [assessmentId]: { ...current[assessmentId], loading: true, error: "" },
+    }));
+    setError("");
+    setFeedback("");
+    try {
+      const response = await fetch(
+        `/api/wage-assessments/${encodeURIComponent(assessmentId)}/calculate`,
+        { method: "POST", credentials: "same-origin" },
+      );
+      if (!response.ok) {
+        let message = "اجرای محاسبه انجام نشد.";
+        try {
+          const body = await response.json() as { error?: string; blockers?: string[] };
+          if (body.error) message = translateBlocker(body.error);
+          if (body.blockers?.length) {
+            message += "\n" + body.blockers.map((item) =>
+              item.includes(":") ? translateBlocker(item) : item,
+            ).join("\n");
+          }
+        } catch {
+          message = await readError(response, message);
+        }
+        throw new Error(message);
+      }
+      const result = await response.json() as {
+        algorithmVersion: string;
+        actualPaidBaselineComplete: boolean;
+        runIds: Record<CalculationTrack, string>;
+        results: Record<CalculationTrack, WageAssessmentTrackResult>;
+        status: string;
+      };
+      setCalculationByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          loading: false,
+          results: result.results,
+          runIds: result.runIds,
+          algorithmVersion: result.algorithmVersion,
+          actualPaidBaselineComplete: result.actualPaidBaselineComplete,
+          status: result.status,
+        },
+      }));
+      setFeedback(result.actualPaidBaselineComplete
+        ? "محاسبه دو مسیر انجام و در پرونده ثبت شد."
+        : "محاسبه دو مسیر ثبت شد؛ برای اختلاف قطعی با پرداخت واقعی، پوشش فیش‌های حقوقی باید کامل شود.");
+      await refreshAssessments();
+      await loadEmploymentPeriods(assessmentId);
+    } catch (caught) {
+      setCalculationByAssessment((current) => ({
+        ...current,
+        [assessmentId]: {
+          ...current[assessmentId],
+          loading: false,
+          error: caught instanceof Error ? caught.message : "اجرای محاسبه انجام نشد.",
+        },
+      }));
+    }
+  }
+
+  function formatRialHundredths(value: number | null): string {
+    if (value === null || !Number.isFinite(value)) return "—";
+    const formatted = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(value / 100);
+    return `${formatted} ریال`;
+  }
+
   return (
     <section className="question-section case-wage-assessment-section" aria-labelledby="case-wage-assessment-title">
       <div className="card-heading question-section-heading">
@@ -412,6 +574,16 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                   <button className="secondary-button action-check-readiness" type="button" onClick={() => void checkReadiness(assessment.id)} disabled={readiness?.loading}>
                     {readiness?.loading ? "در حال بررسی..." : "بررسی آمادگی ورودی‌ها"}
                   </button>
+                  {canWrite && !readOnly && (
+                    <button
+                      className="primary-button action-run-wage-calculation"
+                      type="button"
+                      onClick={() => void runCalculation(assessment.id)}
+                      disabled={calculation?.loading || !readiness?.result?.dataReady || !readiness.result.calculationExecutionAvailable || Boolean(calculation?.results)}
+                    >
+                      {calculation?.loading ? "در حال محاسبه..." : calculation?.results ? "محاسبه ثبت شده" : "اجرای محاسبه دو مسیر"}
+                    </button>
+                  )}
                 </div>
                 {employmentByAssessment[assessment.id]?.error && (
                   <div className="form-error inline-error" role="alert">{employmentByAssessment[assessment.id]?.error}</div>
@@ -502,6 +674,88 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
                     )}
                     {!readiness.result.calculationExecutionAvailable && <p className="privacy-note">اتصال موتور نهایی محاسبه و تولید دو خروجی هنوز فعال نشده است؛ این وضعیت فقط آمادگی داده‌ها را نشان می‌دهد.</p>}
                   </div>
+                )}
+                {calculation?.error && (
+                  <div className="form-error inline-error" role="alert" style={{ whiteSpace: "pre-line" }}>
+                    {calculation.error}
+                  </div>
+                )}
+                {calculation?.results && (
+                  <section className="wage-assessment-calculation-results" aria-label="نتایج محاسبه مابه‌التفاوت">
+                    <div className="employment-history-heading">
+                      <strong>نتایج محاسبه مابه‌التفاوت</strong>
+                      <span>{calculation.algorithmVersion ?? "نسخه ثبت‌شده"}</span>
+                    </div>
+                    {!calculation.actualPaidBaselineComplete && (
+                      <p className="privacy-note">
+                        پوشش فیش‌های تأییدشده کامل نیست؛ اختلاف با پرداخت واقعی تا تکمیل مدارک قطعی محسوب نمی‌شود.
+                      </p>
+                    )}
+                    {(["EMPLOYER_HANDBOOK", "NATIONAL_SCHEME"] as const).map((track) => {
+                      const result = calculation.results?.[track];
+                      if (!result) return null;
+                      return (
+                        <div className="wage-assessment-track-result" key={track}>
+                          <h3>{track === "EMPLOYER_HANDBOOK" ? "مسیر دفترچه اختصاصی کارفرما" : "مسیر طرح کشوری"}</h3>
+                          <div className="wage-assessment-result-summary">
+                            <div>
+                              <span>مزد استحقاقی گروه ثبت‌شده</span>
+                              <strong>{formatRialHundredths(result.recordedEntitlementTotalRialHundredths)}</strong>
+                            </div>
+                            <div>
+                              <span>مزد استحقاقی گروه تشخیصی</span>
+                              <strong>{formatRialHundredths(result.expertEntitlementTotalRialHundredths)}</strong>
+                            </div>
+                            <div>
+                              <span>اختلاف تشخیصی با گروه ثبت‌شده</span>
+                              <strong>{formatRialHundredths(result.expertVsRecordedDifferenceRialHundredths)}</strong>
+                            </div>
+                            <div>
+                              <span>اختلاف با مزد پایه پرداختی</span>
+                              <strong>{formatRialHundredths(result.expertVsActualPaidDifferenceRialHundredths)}</strong>
+                            </div>
+                          </div>
+                          <div className="table-scroll wage-assessment-period-table">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>دوره</th>
+                                  <th>گروه شرکت ← تشخیصی</th>
+                                  <th>مزد مبنای روزانه شرکت</th>
+                                  <th>مزد مبنای روزانه تشخیصی</th>
+                                  <th>مزد پایه فیش</th>
+                                  <th>اختلاف با پرداخت</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {result.periods.map((period) => (
+                                  <tr key={period.servicePeriodId}>
+                                    <td>
+                                      {period.periodStart} تا {period.periodEnd}
+                                      <small>{period.insuredDays.toLocaleString("fa-IR")} روز بیمه</small>
+                                    </td>
+                                    <td>{period.recordedGroup.toLocaleString("fa-IR")} ← {period.expertAssessedGroup.toLocaleString("fa-IR")}</td>
+                                    <td>{formatRialHundredths(period.recordedDailyBaseWageRialHundredths)}</td>
+                                    <td>{formatRialHundredths(period.expertDailyBaseWageRialHundredths)}</td>
+                                    <td>{formatRialHundredths(period.actualPaidDailyBaseWageRialHundredths)}</td>
+                                    <td>{formatRialHundredths(period.expertVsActualPaidDifferenceRialHundredths)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          {result.warnings.length > 0 && (
+                            <ul className="assessment-blocker-list">
+                              {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                            </ul>
+                          )}
+                          <p className="privacy-note">
+                            این خروجی مربوط به مزد مبنای روزانه و جمع آن در روزهای بیمه‌شده است؛ سنوات تجمیعی با قاعده سالانه موتور محاسبه شده و سایر مزایا هنوز محاسبه نشده‌اند.
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </section>
                 )}
               </article>
             );
