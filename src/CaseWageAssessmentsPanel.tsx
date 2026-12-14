@@ -43,7 +43,7 @@ type CalculationState = {
   loading: boolean;
   error?: string;
   results?: Partial<Record<CalculationTrack, WageAssessmentTrackResult>>;
-  runIds?: Record<CalculationTrack, string>;
+  runIds?: Partial<Record<CalculationTrack, string>>;
   algorithmVersion?: string;
   actualPaidBaselineComplete?: boolean;
   status?: string;
@@ -51,6 +51,7 @@ type CalculationState = {
 type SavedCalculationRun = {
   id: string;
   calculation_track: CalculationTrack;
+  algorithm_version: string;
   status: string;
   result_snapshot_json: string | null;
   created_at: string;
@@ -218,6 +219,61 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
       .map((party): [string, CasePartyLink] => [party.employer_id!, party]),
   ).values());
 
+  function restoreCalculationRuns(assessmentId: string, runs: SavedCalculationRun[]): void {
+    const restored: Partial<Record<CalculationTrack, WageAssessmentTrackResult>> = {};
+    const runIds: Partial<Record<CalculationTrack, string>> = {};
+    let actualPaidBaselineComplete = false;
+    let savedStatus = "";
+    let algorithmVersion = "";
+    for (const run of runs) {
+      runIds[run.calculation_track] = run.id;
+      algorithmVersion = run.algorithm_version || algorithmVersion;
+      if (!run.result_snapshot_json) continue;
+      try {
+        const snapshot = JSON.parse(run.result_snapshot_json) as {
+          calculation?: WageAssessmentTrackResult;
+          actualPaidBaselineComplete?: boolean;
+        };
+        if (snapshot.calculation) restored[run.calculation_track] = snapshot.calculation;
+        actualPaidBaselineComplete ||= Boolean(snapshot.actualPaidBaselineComplete);
+        savedStatus = run.status;
+      } catch {
+        // Ignore an invalid legacy snapshot; do not make the entire assessment unreadable.
+      }
+    }
+    if (Object.keys(restored).length === 0 && runs.length === 0) {
+      setCalculationByAssessment((current) => {
+        if (!current[assessmentId]?.results) return current;
+        const next = { ...current };
+        delete next[assessmentId];
+        return next;
+      });
+      return;
+    }
+    setCalculationByAssessment((current) => ({
+      ...current,
+      [assessmentId]: {
+        loading: false,
+        ...(Object.keys(restored).length ? { results: restored } : {}),
+        ...(Object.keys(runIds).length ? { runIds } : {}),
+        ...(algorithmVersion ? { algorithmVersion } : {}),
+        ...(savedStatus ? { status: savedStatus } : {}),
+        actualPaidBaselineComplete,
+      },
+    }));
+  }
+
+  async function loadSavedCalculationRuns(assessmentId: string): Promise<void> {
+    try {
+      const response = await fetch(`/api/wage-assessments/${encodeURIComponent(assessmentId)}`, { credentials: "same-origin" });
+      if (!response.ok) return;
+      const body = await response.json() as { calculationRuns?: SavedCalculationRun[] };
+      restoreCalculationRuns(assessmentId, body.calculationRuns ?? []);
+    } catch {
+      // The summary list remains usable when historical calculation details are unavailable.
+    }
+  }
+
   async function refreshAssessments(): Promise<void> {
     setLoading(true);
     setError("");
@@ -225,7 +281,9 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
       const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/wage-assessments`, { credentials: "same-origin" });
       if (!response.ok) throw new Error(await readError(response, "دریافت ارزیابی‌های مزد ناموفق بود."));
       const body = await response.json() as { assessments: WageAssessment[] };
-      setAssessments(body.assessments ?? []);
+      const nextAssessments = body.assessments ?? [];
+      setAssessments(nextAssessments);
+      void Promise.all(nextAssessments.map((assessment) => loadSavedCalculationRuns(assessment.id)));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "دریافت ارزیابی‌های مزد ناموفق بود.");
     } finally {
@@ -286,32 +344,7 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
         ...current,
         [assessmentId]: { loading: false, loaded: true, periods: body.employmentPeriods ?? [] },
       }));
-      const restored: Partial<Record<CalculationTrack, WageAssessmentTrackResult>> = {};
-      let actualPaidBaselineComplete = false;
-      let savedStatus = "";
-      for (const run of body.calculationRuns ?? []) {
-        if (!run.result_snapshot_json) continue;
-        try {
-          const snapshot = JSON.parse(run.result_snapshot_json) as {
-            calculation?: WageAssessmentTrackResult;
-            actualPaidBaselineComplete?: boolean;
-          };
-          if (snapshot.calculation) restored[run.calculation_track] = snapshot.calculation;
-          actualPaidBaselineComplete ||= Boolean(snapshot.actualPaidBaselineComplete);
-          savedStatus = run.status;
-        } catch {
-          // A malformed legacy snapshot must not prevent the rest of the assessment from loading.
-        }
-      }
-      setCalculationByAssessment((current) => ({
-        ...current,
-        [assessmentId]: {
-          loading: false,
-          ...(Object.keys(restored).length ? { results: restored } : {}),
-          ...(savedStatus ? { status: savedStatus } : {}),
-          actualPaidBaselineComplete,
-        },
-      }));
+      restoreCalculationRuns(assessmentId, body.calculationRuns ?? []);
     } catch (caught) {
       setEmploymentByAssessment((current) => ({
         ...current,
