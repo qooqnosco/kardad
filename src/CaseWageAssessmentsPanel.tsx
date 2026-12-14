@@ -1,0 +1,276 @@
+import { useEffect, useState, type FormEvent } from "react";
+
+type CasePartyLink = {
+  id: string;
+  party_role: string;
+  display_name: string;
+  worker_id: string | null;
+  employer_id: string | null;
+};
+
+type WageAssessment = {
+  id: string;
+  worker_id: string;
+  worker_name: string;
+  employer_id: string;
+  employer_name: string;
+  revision_number: number;
+  assessment_date: string;
+  status: string;
+  current_wage_amount_rial_hundredths: number | null;
+};
+
+type Readiness = {
+  assessmentId: string;
+  dataReady: boolean;
+  blockers: string[];
+  calculationExecutionAvailable: boolean;
+  message: string;
+  actualPaidBaseline?: {
+    complete: boolean;
+    eligibleInsuredDays: number;
+    coveredInsuredDays: number;
+    missingInsuredDays: number;
+  };
+};
+
+type ReadinessState = { loading: boolean; result?: Readiness; error?: string };
+
+type Props = {
+  caseId: string;
+  parties: CasePartyLink[];
+  canWrite: boolean;
+  readOnly: boolean;
+};
+
+const statusLabels: Record<string, string> = {
+  DRAFT: "پیش‌نویس",
+  NEEDS_REVIEW: "نیازمند بازبینی",
+  PARTIALLY_CALCULATED: "محاسبه ناقص",
+  COMPLETED: "محاسبه‌شده",
+  FINALIZED: "نهایی‌شده",
+  CANCELLED: "لغوشده",
+};
+
+const trackLabels: Record<string, string> = {
+  EMPLOYER_HANDBOOK: "طرح طبقه‌بندی کارفرما",
+  NATIONAL_SCHEME: "طرح طبقه‌بندی کشوری",
+};
+
+function translateBlocker(code: string): string {
+  const [key, track, detail] = code.split(":");
+  switch (key) {
+    case "MISSING_TRACK": return `بازه‌های ${trackLabels[track] ?? "یکی از مسیرهای محاسبه"} ثبت نشده است.`;
+    case "MISSING_GROUP": return `گروه ثبت‌شده یا گروه تشخیصی در ${trackLabels[track] ?? "مسیر مربوط"} ناقص است.`;
+    case "PERIOD_NOT_LINKED_TO_EMPLOYMENT": return "یکی از بازه‌های گروه‌بندی به دوره اشتغال کارگر متصل نیست.";
+    case "PERIOD_NOT_SUPPORTED": return "یک یا چند بازه شغلی هنوز از نظر کارشناس تأیید نشده است.";
+    case "OVERLAPPING_PERIODS": return `بازه‌های زمانی در ${trackLabels[track] ?? "مسیر مربوط"} با یکدیگر هم‌پوشانی دارند.`;
+    case "MISSING_VERIFIED_EVIDENCE":
+      return `مدرک تأییدشده از نوع «${({ PAYSLIP: "فیش حقوقی", EMPLOYMENT_ORDER: "حکم کارگزینی یا انتصاب", SOCIAL_SECURITY_HISTORY: "ریز سوابق بیمه" } as Record<string, string>)[track] ?? track}» وجود ندارد.`;
+    case "NO_VERIFIED_PAYSLIP_PERIODS": return "هیچ ردیف فیش حقوقیِ تأییدشده‌ای ثبت نشده است.";
+    case "NO_VERIFIED_COMPARABLE_BASE_WAGE": return "مزد پایه قابل‌مقایسه با مبنای روشن در فیش‌ها ثبت نشده است.";
+    case "NO_VERIFIED_SOCIAL_SECURITY_PERIODS": return "هیچ ردیف تأییدشده‌ای از سوابق بیمه وجود ندارد.";
+    case "UNREVIEWED_SOCIAL_SECURITY_ROWS": return "برخی ردیف‌های سوابق بیمه هنوز بازبینی نشده‌اند.";
+    case "SERVICE_EVIDENCE_NOT_VERIFIED": return `سند مادر ردیف بیمه ${track ?? ""} تأییدشده نیست.`;
+    case "SERVICE_PERIOD_NOT_LINKED_TO_EMPLOYMENT": return "یکی از ردیف‌های سوابق بیمه به دوره اشتغال مربوط متصل نشده است.";
+    case "SERVICE_PERIOD_JALALI_YEAR_UNRESOLVED": return "سال شمسی یکی از ردیف‌های سابقه بیمه قابل تشخیص نیست.";
+    case "SERVICE_PERIOD_NOT_COVERED_BY_TRACK": return `یکی از ردیف‌های بیمه در ${trackLabels[track] ?? "مسیر مربوط"} بازه گروه‌بندی معتبر ندارد.`;
+    case "INTRA_YEAR_TRACK_CHANGE": return `تغییر گروه یا نسخه منبع در میانه سال ${detail ?? ""} رخ داده است؛ این وضعیت هنوز به محاسبه روزشمار نیاز دارد.`;
+    case "EMPLOYER_SOURCE_NOT_VERIFIED": return "نسخه دفترچه یا جدول مزد کارفرما تأیید نهایی نشده است.";
+    case "EMPLOYER_ANNUAL_COEFFICIENT_OR_BASE_MISSING": return "ضریب سالانه یا مبلغ پایه جدول مزد کارفرما ناقص است.";
+    case "EMPLOYER_GROUP_WAGE_ROW_MISSING": return `ردیف مزد گروه ${detail ?? ""} در جدول کارفرما موجود نیست.`;
+    case "EMPLOYER_GROUP_SENIORITY_RATE_MISSING": return `نرخ پایه سنوات گروه ${detail ?? ""} در جدول کارفرما موجود نیست.`;
+    case "NATIONAL_SOURCE_NOT_VERIFIED": return "نسخه منبع طرح کشوری تأیید نشده است.";
+    default: return "یک مانع داده‌ای وجود دارد که باید توسط کارشناس بررسی شود.";
+  }
+}
+
+async function readError(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = await response.json() as { error?: string };
+    const errors: Record<string, string> = {
+      UNAUTHENTICATED: "نشست کاربری معتبر نیست.",
+      FORBIDDEN: "دسترسی لازم برای این عملیات وجود ندارد.",
+      CASE_NOT_FOUND: "پرونده پیدا نشد یا دسترسی به آن مجاز نیست.",
+      WORKER_NOT_IN_CASE: "کارگر به این پرونده متصل نشده است.",
+      EMPLOYER_NOT_LINKED_TO_CASE_OR_WORKER: "کارفرما به پرونده یا سابقه اشتغال کارگر متصل نیست.",
+      CASE_READ_ONLY: "پرونده بسته یا نهایی شده و امکان تغییر ندارد.",
+    };
+    return body.error ? errors[body.error] ?? fallback : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }: Props) {
+  const [assessments, setAssessments] = useState<WageAssessment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [workerId, setWorkerId] = useState("");
+  const [employerId, setEmployerId] = useState("");
+  const [assessmentDate, setAssessmentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [readinessByAssessment, setReadinessByAssessment] = useState<Record<string, ReadinessState>>({});
+
+  const workerOptions = Array.from(new Map<string, CasePartyLink>(
+    parties.filter((party) => party.worker_id).map((party): [string, CasePartyLink] => [party.worker_id!, party]),
+  ).values());
+  const employerOptions = Array.from(new Map<string, CasePartyLink>(
+    parties.filter((party) => party.employer_id && ["RESPONDENT", "THIRD_PARTY"].includes(party.party_role))
+      .map((party): [string, CasePartyLink] => [party.employer_id!, party]),
+  ).values());
+
+  async function refreshAssessments(): Promise<void> {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/wage-assessments`, { credentials: "same-origin" });
+      if (!response.ok) throw new Error(await readError(response, "دریافت ارزیابی‌های مزد ناموفق بود."));
+      const body = await response.json() as { assessments: WageAssessment[] };
+      setAssessments(body.assessments ?? []);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "دریافت ارزیابی‌های مزد ناموفق بود.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshAssessments();
+    // The case identifier is the resource boundary for this panel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caseId]);
+
+  useEffect(() => {
+    if (!workerId && workerOptions.length) setWorkerId(workerOptions[0].worker_id ?? "");
+  }, [workerId, workerOptions.length]);
+
+  useEffect(() => {
+    if (!employerId && employerOptions.length) setEmployerId(employerOptions[0].employer_id ?? "");
+  }, [employerId, employerOptions.length]);
+
+  async function createAssessment(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!workerId || !employerId) return;
+    setSaving(true);
+    setError("");
+    setFeedback("");
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/wage-assessments`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workerId, employerId, assessmentDate }),
+      });
+      if (!response.ok) throw new Error(await readError(response, "ایجاد ارزیابی مزد انجام نشد."));
+      setFeedback("ارزیابی مزد برای این کارگر و کارفرما ایجاد شد.");
+      await refreshAssessments();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "ایجاد ارزیابی مزد انجام نشد.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function checkReadiness(assessmentId: string): Promise<void> {
+    setReadinessByAssessment((current) => ({ ...current, [assessmentId]: { loading: true } }));
+    try {
+      const response = await fetch(`/api/wage-assessments/${encodeURIComponent(assessmentId)}/readiness`, { credentials: "same-origin" });
+      if (!response.ok) throw new Error(await readError(response, "بررسی آمادگی ارزیابی ناموفق بود."));
+      const result = await response.json() as Readiness;
+      setReadinessByAssessment((current) => ({ ...current, [assessmentId]: { loading: false, result } }));
+    } catch (caught) {
+      setReadinessByAssessment((current) => ({
+        ...current,
+        [assessmentId]: { loading: false, error: caught instanceof Error ? caught.message : "بررسی آمادگی ارزیابی ناموفق بود." },
+      }));
+    }
+  }
+
+  return (
+    <section className="question-section case-wage-assessment-section" aria-labelledby="case-wage-assessment-title">
+      <div className="card-heading question-section-heading">
+        <div>
+          <h2 id="case-wage-assessment-title">ارزیابی مابه‌التفاوت مزد کارگر</h2>
+          <p>برای هر کارگر و کارفرما، دو مسیر محاسبه مستقل در همین پرونده نگهداری می‌شود.</p>
+        </div>
+        <span className="question-count">{assessments.length} ارزیابی</span>
+      </div>
+      {feedback && <div className="form-success" role="status">{feedback}</div>}
+      {error && <div className="form-error inline-error" role="alert">{error}</div>}
+      {canWrite && !readOnly && (
+        workerOptions.length > 0 && employerOptions.length > 0 ? (
+          <form className="party-create-form" onSubmit={createAssessment}>
+            <div className="party-form-grid">
+              <div className="field">
+                <label htmlFor="wage-assessment-worker">کارگر</label>
+                <select id="wage-assessment-worker" value={workerId} onChange={(event) => setWorkerId(event.target.value)} required>
+                  {workerOptions.map((party) => <option key={party.id} value={party.worker_id!}>{party.display_name}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="wage-assessment-employer">کارفرما</label>
+                <select id="wage-assessment-employer" value={employerId} onChange={(event) => setEmployerId(event.target.value)} required>
+                  {employerOptions.map((party) => <option key={party.id} value={party.employer_id!}>{party.display_name}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="wage-assessment-date">تاریخ ارزیابی</label>
+                <input id="wage-assessment-date" type="date" value={assessmentDate} onChange={(event) => setAssessmentDate(event.target.value)} required />
+              </div>
+            </div>
+            <div className="form-actions">
+              <button className="primary-button action-create-wage-assessment" type="submit" disabled={saving || !workerId || !employerId}>
+                {saving ? "در حال ایجاد..." : "ایجاد ارزیابی مزد"}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="privacy-note">برای ایجاد ارزیابی، ابتدا در بخش طرفین پرونده، شخص را به‌عنوان کارگر و سازمانِ خوانده یا شخص ثالث را به‌عنوان کارفرما ثبت و به پرونده متصل کنید.</p>
+        )
+      )}
+      {!canWrite && !readOnly && <p className="permission-note">برای ایجاد ارزیابی مزد، باید به‌عنوان کارشناس مسئول یا همکار به پرونده تخصیص داشته باشید.</p>}
+      {loading ? (
+        <div className="inline-loading">در حال دریافت ارزیابی‌ها...</div>
+      ) : assessments.length === 0 ? (
+        <div className="question-empty">هنوز ارزیابی مزدی برای این پرونده ثبت نشده است.</div>
+      ) : (
+        <div className="question-list">
+          {assessments.map((assessment) => {
+            const readiness = readinessByAssessment[assessment.id];
+            return (
+              <article className="question-card" key={assessment.id}>
+                <div className="question-card-heading">
+                  <strong>{assessment.worker_name} · {assessment.employer_name}</strong>
+                  <span className={`question-status question-${assessment.status.toLowerCase()}`}>{statusLabels[assessment.status] ?? "وضعیت نامشخص"}</span>
+                </div>
+                <p className="question-text">نسخه {assessment.revision_number} · تاریخ ارزیابی: {assessment.assessment_date}</p>
+                <div className="form-actions">
+                  <button className="secondary-button action-check-readiness" type="button" onClick={() => void checkReadiness(assessment.id)} disabled={readiness?.loading}>
+                    {readiness?.loading ? "در حال بررسی..." : "بررسی آمادگی ورودی‌ها"}
+                  </button>
+                </div>
+                {readiness?.error && <div className="form-error inline-error" role="alert">{readiness.error}</div>}
+                {readiness?.result && (
+                  <div className="response-panel" role="status">
+                    <strong>{readiness.result.dataReady ? "ورودی‌های داده‌ای کامل هستند" : "ورودی‌های ارزیابی هنوز کامل نیستند"}</strong>
+                    {readiness.result.blockers.length > 0 && (
+                      <ul className="assessment-blocker-list">
+                        {readiness.result.blockers.map((blocker) => <li key={blocker}>{translateBlocker(blocker)}</li>)}
+                      </ul>
+                    )}
+                    {readiness.result.actualPaidBaseline && (
+                      <p>پوشش فیش برای مقایسه با مزد پرداختی: {readiness.result.actualPaidBaseline.coveredInsuredDays.toLocaleString("fa-IR")} از {readiness.result.actualPaidBaseline.eligibleInsuredDays.toLocaleString("fa-IR")} روز بیمه‌شده</p>
+                    )}
+                    {!readiness.result.calculationExecutionAvailable && <p className="privacy-note">اتصال موتور نهایی محاسبه و تولید دو خروجی هنوز فعال نشده است؛ این وضعیت فقط آمادگی داده‌ها را نشان می‌دهد.</p>}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

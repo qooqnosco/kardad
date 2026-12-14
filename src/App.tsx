@@ -43,6 +43,9 @@ const WageSourcesPanel = lazy(() =>
 const WageCalculatorPanel = lazy(() =>
   import("./WageCalculatorPanel").then((module) => ({ default: module.WageCalculatorPanel })),
 );
+const CaseWageAssessmentsPanel = lazy(() =>
+  import("./CaseWageAssessmentsPanel").then((module) => ({ default: module.CaseWageAssessmentsPanel })),
+);
 import type { CircularYear } from "./data/wageClassificationEngine";
 import type { TransferredCalculatorContext } from "./WageCalculatorPanel";
 import { jalaliToGregorianIso, toEnglishDigits } from "./utils/validation";
@@ -232,6 +235,9 @@ type PartyForm = {
   partyType: PartyType;
   partyRole: PartyRole;
   displayName: string;
+  createWorkerRecord: boolean;
+  birthDate: string;
+  createEmployerRecord: boolean;
 };
 
 type AdminUser = {
@@ -1526,6 +1532,9 @@ function App() {
     partyType: "PERSON",
     partyRole: "CLAIMANT",
     displayName: "",
+    createWorkerRecord: false,
+    birthDate: "",
+    createEmployerRecord: false,
   });
   const [assignments, setAssignments] = useState<CaseAssignment[]>([]);
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
@@ -2108,15 +2117,30 @@ function App() {
     setPartyFeedback("");
     setPartyError("");
     try {
+      const payload = partyForm.partyType === "PERSON"
+        ? {
+            partyType: partyForm.partyType,
+            partyRole: partyForm.partyRole,
+            displayName: partyForm.displayName,
+            createWorkerRecord: partyForm.createWorkerRecord,
+            ...(partyForm.birthDate ? { birthDate: partyForm.birthDate } : {}),
+          }
+        : {
+            partyType: partyForm.partyType,
+            partyRole: partyForm.partyRole,
+            displayName: partyForm.displayName,
+            createEmployerRecord: partyForm.createEmployerRecord,
+          };
       const response = await fetch(`/api/cases/${encodeURIComponent(selectedCase.id)}/parties`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(partyForm),
+        body: JSON.stringify(payload),
       });
       if (!response.ok) throw new Error(await responseError(response));
-      setPartyForm({ partyType: "PERSON", partyRole: "CLAIMANT", displayName: "" });
-      setPartyFeedback("طرف پرونده ثبت شد.");
+      const body = await response.json() as { workerId?: string | null; employerId?: string | null };
+      setPartyForm({ partyType: "PERSON", partyRole: "CLAIMANT", displayName: "", createWorkerRecord: false, birthDate: "", createEmployerRecord: false });
+      setPartyFeedback(body.workerId ? "طرف پرونده به‌عنوان کارگر ثبت و به پرونده متصل شد." : body.employerId ? "طرف پرونده به‌عنوان کارفرما ثبت و به پرونده متصل شد." : "طرف پرونده ثبت شد.");
       await refreshParties(selectedCase.id);
     } catch (error) {
       setPartyError(safeErrorMessage(error, "ثبت طرف پرونده انجام نشد."));
@@ -2531,7 +2555,17 @@ function App() {
                             <select
                               id="party-type"
                               value={partyForm.partyType}
-                              onChange={(event) => setPartyForm({ ...partyForm, partyType: event.target.value as PartyType })}
+                              onChange={(event) => {
+  const nextType = event.target.value as PartyType;
+  setPartyForm({
+    ...partyForm,
+    partyType: nextType,
+    partyRole: nextType === "ORGANIZATION" && partyForm.partyRole === "CLAIMANT" ? "RESPONDENT" : partyForm.partyRole,
+    createWorkerRecord: false,
+    birthDate: "",
+    createEmployerRecord: false,
+  });
+}}
                             >
                               <option value="PERSON">شخص</option>
                               <option value="ORGANIZATION">سازمان / کارفرما</option>
@@ -2562,7 +2596,29 @@ function App() {
                             />
                           </div>
                         </div>
-                        <p className="privacy-note">برای حفظ محرمانگی، شناسه ملی در این فرم دریافت نمی‌شود. اتصال به پرونده کارگر یا کارفرمای موجود، در مرحله بعدی مدیریت اشخاص انجام خواهد شد.</p>
+                        {partyForm.partyType === "PERSON" && (
+                          <div className="field field-wide party-link-option">
+                            <label className="checkbox-label">
+                              <input type="checkbox" checked={partyForm.createWorkerRecord} onChange={(event) => setPartyForm({ ...partyForm, createWorkerRecord: event.target.checked, birthDate: event.target.checked ? partyForm.birthDate : "" })} />
+                              ثبت این شخص به‌عنوان کارگر و اتصال به پرونده برای ارزیابی مزد
+                            </label>
+                            {partyForm.createWorkerRecord && (
+                              <div className="field party-birth-date-field">
+                                <label htmlFor="party-worker-birth-date">تاریخ تولد (اختیاری)</label>
+                                <input id="party-worker-birth-date" type="date" value={partyForm.birthDate} onChange={(event) => setPartyForm({ ...partyForm, birthDate: event.target.value })} />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {partyForm.partyType === "ORGANIZATION" && (
+                          <div className="field field-wide party-link-option">
+                            <label className="checkbox-label">
+                              <input type="checkbox" checked={partyForm.createEmployerRecord} onChange={(event) => setPartyForm({ ...partyForm, createEmployerRecord: event.target.checked, partyRole: event.target.checked && partyForm.partyRole === "CLAIMANT" ? "RESPONDENT" : partyForm.partyRole })} />
+                              ثبت یا اتصال این سازمان به فهرست کارفرمایان
+                            </label>
+                          </div>
+                        )}
+                        <p className="privacy-note">شناسه ملی در این فرم دریافت نمی‌شود. برای ایجاد ارزیابی مزد، کارگر باید به پرونده متصل باشد و کارفرما نیز به‌عنوان خوانده یا شخص ثالثِ سازمانی ثبت شود.</p>
                         <div className="form-actions">
                           <button className="primary-button action-add-party" type="submit" disabled={isSavingParty || partyForm.displayName.trim().length < 2}>
                             {isSavingParty ? "در حال ثبت..." : "افزودن طرف پرونده"}
@@ -2581,7 +2637,7 @@ function App() {
                             <div className="party-avatar" aria-hidden="true">{party.party_type === "PERSON" ? "ش" : "س"}</div>
                             <div className="party-info">
                               <strong>{party.display_name}</strong>
-                              <span>{partyRoleLabels[party.party_role]} · {partyTypeLabels[party.party_type]}</span>
+                              <span>{partyRoleLabels[party.party_role]} · {partyTypeLabels[party.party_type]}{party.worker_id ? " · کارگر متصل" : ""}{party.employer_id ? " · کارفرمای متصل" : ""}</span>
                             </div>
                           </article>
                         ))}
@@ -2591,6 +2647,15 @@ function App() {
                       <p className="permission-note">دسترسی حساب شما برای مشاهده طرفین است؛ افزودن طرف جدید نیازمند تخصیص کارشناس مسئول یا همکار است.</p>
                     )}
                   </section>
+
+                  <Suspense fallback={<section className="content-card"><div className="inline-loading">در حال بارگذاری ارزیابی مزد...</div></section>}>
+                    <CaseWageAssessmentsPanel
+                      caseId={selectedCase.id}
+                      parties={parties}
+                      canWrite={partyCanWrite}
+                      readOnly={selectedCase.status === "FINALIZED" || selectedCase.status === "CLOSED"}
+                    />
+                  </Suspense>
 
                   <section className="question-section" aria-labelledby="questions-title">
                     <div className="card-heading question-section-heading">

@@ -1043,6 +1043,12 @@ h1 {
 }
 .field textarea { resize: vertical; min-height: 82px; line-height: 1.8; }
 .field-wide, .detail-wide, .party-name-field, .employer-address-field { grid-column: 1 / -1; }
+.party-link-option { gap: 10px; padding: 11px 13px; border: 1px solid var(--border-subtle); border-radius: 11px; background: var(--bg-subtle); }
+.checkbox-label { display: flex; align-items: center; gap: 10px; color: var(--ink-secondary); font-size: 13.5px; line-height: 1.8; cursor: pointer; }
+.checkbox-label input { width: 17px; min-height: 17px; height: 17px; margin: 0; flex: 0 0 17px; accent-color: var(--accent); }
+.party-birth-date-field { max-width: 300px; }
+.assessment-blocker-list { margin: 8px 0 0; padding-inline-start: 22px; color: var(--ink-secondary); font-size: 13px; line-height: 1.9; }
+.case-wage-assessment-section { margin-top: 20px; }
 
 .party-form-grid select,
 .admin-invite-form select,
