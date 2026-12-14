@@ -267,3 +267,178 @@ describe("wage classification engine — uploaded Excel reference snapshots", ()
     expect(result.totalWageDiff).toBeCloseTo(110786414.37, 2);
   });
 });
+
+
+describe("year-by-year wage group and employer table progression", () => {
+  it("uses each year's recorded group when the group changes over the employment history", () => {
+    const result = calculateWageAndSeniority({
+      group: 1,
+      groupByYear: { 1402: 7, 1403: 8, 1404: 12 },
+      hireYear: 1402,
+      calcYear: 1404,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+    });
+
+    expect(result.group).toBe(12);
+    expect(result.progression.map((row) => row.group)).toEqual([7, 8, 12]);
+    expect(result.progression[0].jobWage).toBeCloseTo(getJobWage(7, 1402, OFFICIAL_CIRCULARS_1375_1404), 8);
+    expect(result.progression[1].jobWage).toBeCloseTo(getJobWage(8, 1403, OFFICIAL_CIRCULARS_1375_1404), 8);
+    expect(result.progression[2].jobWage).toBeCloseTo(getJobWage(12, 1404, OFFICIAL_CIRCULARS_1375_1404), 8);
+
+    const year1403 = OFFICIAL_CIRCULARS_1375_1404.find((row) => row.year === 1403)!;
+    const year1404 = OFFICIAL_CIRCULARS_1375_1404.find((row) => row.year === 1404)!;
+    const expectedSeniority = getBaseSeniority(8, year1403) * (1 + year1404.pct) +
+      getBaseSeniority(12, year1404);
+    expect(result.cumulativeSeniority).toBeCloseTo(expectedSeniority, 8);
+  });
+
+  it("uses the correct employer wage-table version and base-seniority row for each year", () => {
+    const result = calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1402: 7, 1403: 8, 1404: 9 },
+      hireYear: 1402,
+      calcYear: 1404,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+      customTablesByYear: {
+        1402: {
+          sourceName: "employer-table-1402",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 7: 100000 },
+          baseSeniorityByGroup: { 7: 1000 },
+        },
+        1403: {
+          sourceName: "employer-table-1403",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 8: 130000 },
+          baseSeniorityByGroup: { 8: 2000 },
+        },
+        1404: {
+          sourceName: "employer-table-1404",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 9: 160000 },
+          baseSeniorityByGroup: { 9: 3000 },
+        },
+      },
+      seniorityGrowthFactorByYear: { 1402: 1, 1403: 1.1, 1404: 1.2 },
+    });
+
+    expect(result.progression.map((row) => row.jobWage)).toEqual([100000, 130000, 160000]);
+    expect(result.progression.map((row) => row.baseSeniority)).toEqual([0, 2000, 3000]);
+    expect(result.cumulativeSeniority).toBeCloseTo(5400, 8);
+    expect(result.jobWage).toBe(160000);
+    expect(result.dailyBaseWage).toBeCloseTo(165400, 8);
+  });
+
+  it("does not reuse the final employer table for a missing prior-year version", () => {
+    expect(() => calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1402: 7, 1403: 8 },
+      hireYear: 1402,
+      calcYear: 1403,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+      customTablesByYear: {
+        1402: {
+          sourceName: "employer-table-1402",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 7: 100000 },
+          baseSeniorityByGroup: { 7: 1000 },
+        },
+      },
+    })).toThrow("MISSING_WAGE_TABLE_VERSION_FOR_YEAR:1403");
+  });
+
+  it("rejects an employer table that does not contain the required recorded or expert group wage", () => {
+    expect(() => calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1402: 7 },
+      hireYear: 1402,
+      calcYear: 1402,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+      customTablesByYear: {
+        1402: {
+          sourceName: "employer-table-1402",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 8: 100000 },
+          baseSeniorityByGroup: { 8: 1000 },
+        },
+      },
+    })).toThrow("MISSING_EMPLOYER_GROUP_WAGE:1402:7");
+  });
+
+  it("rejects an employer table without a base-seniority rate for the selected group", () => {
+    expect(() => calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1402: 7 },
+      hireYear: 1402,
+      calcYear: 1402,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+      customTablesByYear: {
+        1402: {
+          sourceName: "employer-table-1402",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 7: 100000 },
+          baseSeniorityByGroup: {},
+        },
+      },
+    })).toThrow("MISSING_EMPLOYER_BASE_SENIORITY:1402:7");
+  });
+
+  it("requires an explicit seniority growth factor for every employer table year after hire", () => {
+    expect(() => calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1402: 7, 1403: 7 },
+      hireYear: 1402,
+      calcYear: 1403,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+      customTablesByYear: {
+        1402: {
+          sourceName: "employer-table-1402",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 7: 100000 },
+          baseSeniorityByGroup: { 7: 1000 },
+        },
+        1403: {
+          sourceName: "employer-table-1403",
+          mode: "EMPLOYER_TABLE",
+          groupWages: { 7: 110000 },
+          baseSeniorityByGroup: { 7: 1100 },
+        },
+      },
+      seniorityGrowthFactorByYear: { 1402: 1 },
+    })).toThrow("MISSING_SENIORITY_GROWTH_FACTOR_FOR_YEAR:1403");
+  });
+
+  it("does not apply the legacy pre-1386 floor simulation to yearly employer tables without a separate legal rule", () => {
+    expect(() => calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1384: 7, 1385: 7, 1386: 7 },
+      hireYear: 1384,
+      calcYear: 1386,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+      customTablesByYear: {
+        1384: { sourceName: "t1384", mode: "EMPLOYER_TABLE", groupWages: { 7: 100000 }, baseSeniorityByGroup: { 7: 1000 } },
+        1385: { sourceName: "t1385", mode: "EMPLOYER_TABLE", groupWages: { 7: 110000 }, baseSeniorityByGroup: { 7: 1100 } },
+        1386: { sourceName: "t1386", mode: "EMPLOYER_TABLE", groupWages: { 7: 120000 }, baseSeniorityByGroup: { 7: 1200 } },
+      },
+      seniorityGrowthFactorByYear: { 1384: 1.1, 1385: 1.1, 1386: 1.1 },
+    })).toThrow("PRE_1386_EMPLOYER_TABLE_TIMELINE_REQUIRES_LEGAL_REVIEW");
+  });
+
+  it("requires a group value for every year and rejects unreviewed legacy-floor group changes", () => {
+    expect(() => calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1402: 7 },
+      hireYear: 1402,
+      calcYear: 1403,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+    })).toThrow("MISSING_OR_INVALID_GROUP_FOR_YEAR:1403");
+
+    expect(() => calculateWageAndSeniority({
+      group: 7,
+      groupByYear: { 1384: 7, 1385: 8, 1386: 8 },
+      hireYear: 1384,
+      calcYear: 1386,
+      circulars: OFFICIAL_CIRCULARS_1375_1404,
+    })).toThrow("PRE_1386_GROUP_CHANGE_REQUIRES_LEGAL_REVIEW");
+  });
+});

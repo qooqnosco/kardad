@@ -28,6 +28,8 @@ export interface CustomEmployerWageTable {
   rialPerUnit?: number;
   /** Group (1..20) -> Daily Job Wage in Rials */
   groupWages?: Record<number, number>;
+  /** Group (1..20) -> annual base-seniority addition in Rials, from this table version. */
+  baseSeniorityByGroup?: Record<number, number>;
 }
 
 export const JOB_GROUPS: readonly number[] = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -341,6 +343,7 @@ export function getJobWage(
 
 export interface YearlyWageProgressionRow {
   year: number;
+  group: number;
   pct: number;
   fixed: number;
   minWage: number;
@@ -362,6 +365,23 @@ export interface WageCalculationInput {
   roundEachYear?: boolean;
   customTable?: CustomEmployerWageTable | null;
   currentContractDailyWage?: number | null;
+  /**
+   * Optional per-Jalali-year group history. When supplied, every year from
+   * hireYear through calcYear must have an explicit group (1..20).
+   */
+  groupByYear?: Readonly<Record<number, number>>;
+  /**
+   * Optional exact employer/manual wage-table version for every year in the
+   * calculation interval. These are daily Rials; each version is applied only
+   * to its own year and is never reused for another year.
+   */
+  customTablesByYear?: Readonly<Record<number, CustomEmployerWageTable>>;
+  /**
+   * Explicit annual factor for growing previously accrued seniority. If omitted,
+   * the existing circular pct (1 + pct) is retained. The per-point wage-table
+   * coefficient is not interpreted as this factor.
+   */
+  seniorityGrowthFactorByYear?: Readonly<Record<number, number>>;
 }
 
 export interface WageCalculationResult {
@@ -409,6 +429,45 @@ export function calculateWageAndSeniority(input: WageCalculationInput): WageCalc
   } = input;
   const group = Math.max(1, Math.min(20, Math.round(input.group)));
   const byYear = buildCircularMap(circulars);
+  const hasGroupTimeline = input.groupByYear !== undefined;
+  const hasYearlyTables = input.customTablesByYear !== undefined;
+
+  if ((hasGroupTimeline || hasYearlyTables) && calcYear < hireYear) {
+    throw new Error("INVALID_HIRE_CALCULATION_YEAR_RANGE");
+  }
+
+  const groupForYear = (year: number): number => {
+    const candidate = hasGroupTimeline ? input.groupByYear?.[year] : group;
+    if (!Number.isInteger(candidate) || candidate! < 1 || candidate! > 20) {
+      throw new Error(`MISSING_OR_INVALID_GROUP_FOR_YEAR:${year}`);
+    }
+    return candidate!;
+  };
+
+  const customTableForYear = (year: number): CustomEmployerWageTable | null => {
+    if (hasYearlyTables) {
+      const table = input.customTablesByYear?.[year];
+      if (!table) throw new Error(`MISSING_WAGE_TABLE_VERSION_FOR_YEAR:${year}`);
+      return table;
+    }
+    return year === calcYear ? customTable : null;
+  };
+
+  if (hireYear < 1386 && hasYearlyTables) {
+    throw new Error("PRE_1386_EMPLOYER_TABLE_TIMELINE_REQUIRES_LEGAL_REVIEW");
+  }
+
+  if (hasGroupTimeline) {
+    for (let year = hireYear; year <= calcYear; year += 1) groupForYear(year);
+    if (hireYear < 1386) {
+      const firstGroup = groupForYear(hireYear);
+      for (let year = hireYear + 1; year <= calcYear; year += 1) {
+        if (groupForYear(year) !== firstGroup) {
+          throw new Error("PRE_1386_GROUP_CHANGE_REQUIRES_LEGAL_REVIEW");
+        }
+      }
+    }
+  }
 
   const progression: YearlyWageProgressionRow[] = [];
   let cumSen = 0;
@@ -420,15 +479,43 @@ export function calculateWageAndSeniority(input: WageCalculationInput): WageCalc
 
   for (let y = startSimYear; y <= calcYear; y += 1) {
     const yearData = byYear.get(y);
-    if (!yearData) continue;
+    if (!yearData) {
+      if (hasGroupTimeline || hasYearlyTables) {
+        throw new Error(`MISSING_CIRCULAR_RULES_FOR_YEAR:${y}`);
+      }
+      continue;
+    }
 
-    const useH1ForThisRow = y === 1399 && calcYear === 1399 && is1399H1;
-    const rowJobWage = getJobWage(group, y, circulars, {
+    const yearGroup = groupForYear(y);
+    const yearCustomTable = customTableForYear(y);
+    if (yearCustomTable && yearCustomTable.mode !== "MANUAL_COEFFICIENT") {
+      const groupWage = yearCustomTable.groupWages?.[yearGroup];
+      if (typeof groupWage !== "number" || !Number.isFinite(groupWage) || groupWage <= 0) {
+        throw new Error(`MISSING_EMPLOYER_GROUP_WAGE:${y}:${yearGroup}`);
+      }
+    }
+    const customBaseSeniority = yearCustomTable?.baseSeniorityByGroup?.[yearGroup];
+    if (yearCustomTable?.mode === "EMPLOYER_TABLE" &&
+        (typeof customBaseSeniority !== "number" || !Number.isFinite(customBaseSeniority) || customBaseSeniority < 0)) {
+      throw new Error(`MISSING_EMPLOYER_BASE_SENIORITY:${y}:${yearGroup}`);
+    }
+
+    const useH1ForThisRow = y === 1399 && calcYear === 1399 &&
+      (input.is1399H1 ?? is1399H1);
+    const rowJobWage = getJobWage(yearGroup, y, circulars, {
       is1399H1: useH1ForThisRow,
       roundEachYear,
-      customTable: y === calcYear ? customTable : null,
+      customTable: yearCustomTable,
     });
-    const yearBaseSen = getBaseSeniority(group, yearData, useH1ForThisRow);
+    const yearBaseSen = customBaseSeniority ?? getBaseSeniority(yearGroup, yearData, useH1ForThisRow);
+    const configuredGrowthFactor = input.seniorityGrowthFactorByYear?.[y];
+    if (hasYearlyTables && y > hireYear && configuredGrowthFactor === undefined) {
+      throw new Error(`MISSING_SENIORITY_GROWTH_FACTOR_FOR_YEAR:${y}`);
+    }
+    const seniorityGrowthFactor = configuredGrowthFactor ?? (1 + yearData.pct);
+    if (!Number.isFinite(seniorityGrowthFactor) || seniorityGrowthFactor <= 0) {
+      throw new Error(`INVALID_SENIORITY_GROWTH_FACTOR:${y}`);
+    }
     let floorHitThisYear = false;
 
     if (y <= hireYear) {
@@ -436,11 +523,11 @@ export function calculateWageAndSeniority(input: WageCalculationInput): WageCalc
       simulatedFixedWage = rowJobWage;
     } else {
       // Important legal rule: when compounding 1399 into 1400+, always use revised 33,333 (not H1 58,333)
-      const senToAdd = getBaseSeniority(group, yearData, useH1ForThisRow);
+      const senToAdd = yearBaseSen;
       if (roundEachYear) {
-        cumSen = Math.round(cumSen * (1 + yearData.pct)) + senToAdd;
+        cumSen = Math.round(cumSen * seniorityGrowthFactor) + senToAdd;
       } else {
-        cumSen = cumSen * (1 + yearData.pct) + senToAdd;
+        cumSen = cumSen * seniorityGrowthFactor + senToAdd;
       }
 
       // Pre-1386 statutory minimum floor check
@@ -463,6 +550,7 @@ export function calculateWageAndSeniority(input: WageCalculationInput): WageCalc
     const dailyBase = rowJobWage + cumSen;
     progression.push({
       year: y,
+      group: yearGroup,
       pct: yearData.pct,
       fixed: useH1ForThisRow && yearData.h1_fixed != null ? yearData.h1_fixed : yearData.fixed,
       minWage: useH1ForThisRow && yearData.h1_minWage != null ? yearData.h1_minWage : yearData.minWage,
@@ -483,19 +571,23 @@ export function calculateWageAndSeniority(input: WageCalculationInput): WageCalc
     });
   }
 
+  const finalGroup = groupForYear(calcYear);
+  const finalIs1399H1 = calcYear === 1399 && (input.is1399H1 ?? is1399H1);
+  const finalCustomTable = customTableForYear(calcYear);
   const targetCircular = byYear.get(calcYear) ?? circulars[circulars.length - 1];
-  const officialJobWage = getJobWage(group, calcYear, circulars, {
-    is1399H1: calcYear === 1399 && is1399H1,
+  const officialJobWage = getJobWage(finalGroup, calcYear, circulars, {
+    is1399H1: finalIs1399H1,
     roundEachYear,
     customTable: null,
   });
-  const finalJobWage = getJobWage(group, calcYear, circulars, {
-    is1399H1: calcYear === 1399 && is1399H1,
+  const finalJobWage = getJobWage(finalGroup, calcYear, circulars, {
+    is1399H1: finalIs1399H1,
     roundEachYear,
-    customTable,
+    customTable: finalCustomTable,
   });
   const currentYearBaseSeniority = targetCircular
-    ? getBaseSeniority(group, targetCircular, calcYear === 1399 && is1399H1)
+    ? finalCustomTable?.baseSeniorityByGroup?.[finalGroup] ??
+      getBaseSeniority(finalGroup, targetCircular, finalIs1399H1)
     : 0;
 
   const dailyBaseWage = finalJobWage + cumSen;
@@ -508,10 +600,10 @@ export function calculateWageAndSeniority(input: WageCalculationInput): WageCalc
   return {
     hireYear,
     calcYear,
-    group,
-    pointUnits: POINT_UNIT_VECTOR[group - 1],
+    group: finalGroup,
+    pointUnits: POINT_UNIT_VECTOR[finalGroup - 1],
     serviceYears,
-    is1399H1: calcYear === 1399 && is1399H1,
+    is1399H1: finalIs1399H1,
     roundEachYear,
     jobWage: finalJobWage,
     officialJobWage,
@@ -524,7 +616,7 @@ export function calculateWageAndSeniority(input: WageCalculationInput): WageCalc
     pre1386FloorApplied,
     article9NoReductionWarning: contractSurplusDaily > 0,
     contractSurplusDaily,
-    article10BelowOfficialWarning: Boolean(customTable && finalJobWage < officialJobWage - 0.5),
+    article10BelowOfficialWarning: Boolean(finalCustomTable && finalJobWage < officialJobWage - 0.5),
     progression,
   };
 }
