@@ -2,6 +2,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { getSessionUser, type AuthBindings } from "./auth";
 import { resolveActualPaidDailyBaseWage } from "./data/wage-assessment-payroll";
+import {
+  getNationalDailyJobWageRialHundredths,
+  getNationalBaseSeniorityRialHundredths,
+  parseNationalWageSource,
+  type NationalWageSourceV1,
+} from "./data/national-wage-source";
 
 type RouteVariables = { requestId: string };
 type RouteApp = Hono<{ Bindings: AuthBindings; Variables: RouteVariables }>;
@@ -1608,17 +1614,29 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     for (const row of rows) {
       if (row.calculation_track === "EMPLOYER_HANDBOOK") {
         const source = await c.env.DB.prepare(
-          `SELECT hv.status, ewt.review_status, ewt.multiplier_decimal,
+          `SELECT hv.status, hv.effective_from, hv.effective_to,
+                  catalog.employer_id, ewt.review_status, ewt.multiplier_decimal,
                   ewt.base_salary_rial_hundredths
            FROM handbook_versions hv
+           JOIN employer_job_catalogs catalog ON catalog.id = hv.catalog_id
            LEFT JOIN employer_wage_tables ewt ON ewt.handbook_version_id = hv.id
            WHERE hv.id = ? LIMIT 1`,
         ).bind(row.handbook_version_id as string).first<{
-          status: string; review_status: string | null; multiplier_decimal: string | null;
+          status: string; effective_from: string; effective_to: string | null;
+          employer_id: string; review_status: string | null; multiplier_decimal: string | null;
           base_salary_rial_hundredths: number | null;
         }>();
-        if (!source || source.status !== "APPROVED" || source.review_status !== "VERIFIED") {
+        if (!source || source.status !== "APPROVED" || source.review_status !== "VERIFIED" ||
+            source.employer_id !== access.assessment.employer_id) {
           blockers.push(`EMPLOYER_SOURCE_NOT_VERIFIED:${String(row.id)}`);
+        }
+        if (source && (
+          source.effective_from > String(row.period_start) ||
+          (source.effective_to !== null &&
+            (row.period_end === null || row.period_end === undefined ||
+             source.effective_to < String(row.period_end)))
+        )) {
+          blockers.push(`EMPLOYER_SOURCE_OUTSIDE_PERIOD:${String(row.id)}`);
         }
         if (!source?.multiplier_decimal || source.base_salary_rial_hundredths === null || source.base_salary_rial_hundredths <= 0) {
           blockers.push(`EMPLOYER_ANNUAL_COEFFICIENT_OR_BASE_MISSING:${String(row.id)}`);
@@ -1643,11 +1661,104 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
           }
         }
       } else {
+        const sourceVersionId = String(row.national_scheme_version_id);
         const source = await c.env.DB.prepare(
-          "SELECT data_status FROM wage_source_versions WHERE id = ? LIMIT 1",
-        ).bind(row.national_scheme_version_id as string).first<{ data_status: string }>();
-        if (!source || source.data_status !== "VERIFIED") {
+          `SELECT wsv.data_status, wsv.structured_data_json, wsv.effective_from, wsv.effective_to,
+                  ws.source_type
+           FROM wage_source_versions wsv
+           JOIN wage_sources ws ON ws.id = wsv.source_id
+           WHERE wsv.id = ? LIMIT 1`,
+        ).bind(sourceVersionId).first<{
+          data_status: string;
+          structured_data_json: string | null;
+          effective_from: string;
+          effective_to: string | null;
+          source_type: string;
+        }>();
+        if (!source || source.source_type !== "NATIONAL_SCHEME" ||
+            source.data_status !== "VERIFIED") {
           blockers.push(`NATIONAL_SOURCE_NOT_VERIFIED:${String(row.id)}`);
+          continue;
+        }
+        if (source.effective_from > String(row.period_start) ||
+            (source.effective_to !== null &&
+              (row.period_end === null || row.period_end === undefined ||
+               source.effective_to < String(row.period_end)))) {
+          blockers.push(`NATIONAL_SOURCE_OUTSIDE_PERIOD:${String(row.id)}`);
+        }
+        if (source.structured_data_json === null) {
+          blockers.push(`NATIONAL_SOURCE_DATA_MISSING:${String(row.id)}`);
+          continue;
+        }
+
+        let parsedNationalSource: ReturnType<typeof parseNationalWageSource>;
+        try {
+          parsedNationalSource = parseNationalWageSource(JSON.parse(source.structured_data_json));
+        } catch {
+          parsedNationalSource = { ok: false, issues: ["structured_data_json is not valid JSON"] };
+        }
+        if (!parsedNationalSource.ok) {
+          blockers.push(`NATIONAL_SOURCE_DATA_INVALID:${String(row.id)}`);
+          continue;
+        }
+
+        const nationalSource: NationalWageSourceV1 = parsedNationalSource.data;
+        for (const [profileKey, profile] of annualTrackProfiles) {
+          if (!profileKey.startsWith("NATIONAL_SCHEME:") ||
+              profile.sourceVersionId !== sourceVersionId) continue;
+          const year = Number(profileKey.slice("NATIONAL_SCHEME:".length));
+          const yearRule = nationalSource.annualRules.find((item) => item.jalaliYear === year);
+          if (!yearRule) {
+            blockers.push(`NATIONAL_SOURCE_YEAR_MISSING:${String(row.id)}:${year}`);
+            continue;
+          }
+          for (const group of new Set([profile.recordedGroup, profile.expertAssessedGroup])) {
+            if (getNationalDailyJobWageRialHundredths(nationalSource, year, group) === null) {
+              blockers.push(`NATIONAL_GROUP_WAGE_MISSING:${String(row.id)}:${year}:${group}`);
+            }
+            if (getNationalBaseSeniorityRialHundredths(nationalSource, year, group) === null) {
+              blockers.push(`NATIONAL_GROUP_SENIORITY_MISSING:${String(row.id)}:${year}:${group}`);
+            }
+          }
+        }
+
+        if (nationalSource.annualRules.some((item) => item.jalaliYear === 1399)) {
+          const h1Start = "2020-03-20";
+          const h1End = "2020-06-20";
+          const h1ServiceRows = verifiedServiceRows.filter((serviceRow) =>
+            serviceRow.period_start <= h1End && serviceRow.period_end >= h1Start &&
+            rows.some((periodRow) =>
+              periodRow.calculation_track === "NATIONAL_SCHEME" &&
+              String(periodRow.national_scheme_version_id) === sourceVersionId &&
+              periodRow.employment_period_id === serviceRow.employment_period_id &&
+              wagePeriodContainsInterval(
+                { period_start: String(periodRow.period_start), period_end: periodRow.period_end as string | null },
+                { period_start: serviceRow.period_start, period_end: serviceRow.period_end },
+              ),
+            ),
+          );
+          for (const serviceRow of h1ServiceRows) {
+            const crossesH1Boundary = serviceRow.period_start < "2020-06-21" &&
+              serviceRow.period_end >= "2020-06-21";
+            if (crossesH1Boundary) {
+              blockers.push(`NATIONAL_1399_H1_SPLIT_REQUIRED:${serviceRow.id}`);
+              continue;
+            }
+            const profile = [...annualTrackProfiles.entries()].find(([key, value]) =>
+              key === "NATIONAL_SCHEME:1399" && value.sourceVersionId === sourceVersionId,
+            )?.[1];
+            if (!profile) continue;
+            if (!nationalSource.annualRules.find((item) => item.jalaliYear === 1399)?.firstQuarter1399) {
+              blockers.push(`NATIONAL_1399_H1_RULE_MISSING:${String(row.id)}`);
+              continue;
+            }
+            for (const group of new Set([profile.recordedGroup, profile.expertAssessedGroup])) {
+              if (getNationalDailyJobWageRialHundredths(nationalSource, 1399, group, true) === null ||
+                  getNationalBaseSeniorityRialHundredths(nationalSource, 1399, group, true) === null) {
+                blockers.push(`NATIONAL_1399_H1_GROUP_DATA_MISSING:${String(row.id)}:${group}`);
+              }
+            }
+          }
         }
       }
     }
