@@ -136,22 +136,50 @@ export function wagePeriodContainsInterval(
 
 /** Return the Jalali year of an ISO Gregorian date using the Persian calendar. */
 export function getJalaliYearFromIsoDate(isoDate: string): number | null {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(isoDate)) return null;
-  const timestamp = Date.parse(`${isoDate}T12:00:00.000Z`);
-  if (!Number.isFinite(timestamp)) return null;
-  const date = new Date(timestamp);
-  if (date.toISOString().slice(0, 10) !== isoDate) return null;
-  try {
-    const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", {
-      year: "numeric",
-      timeZone: "UTC",
-    }).formatToParts(date);
-    const yearPart = parts.find((part) => part.type === "year")?.value;
-    const year = Number(yearPart);
-    return Number.isInteger(year) && year >= 1200 && year <= 1600 ? year : null;
-  } catch {
-    return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return null;
+
+  const gregorianYear = Number(match[1]);
+  const gregorianMonth = Number(match[2]);
+  const gregorianDay = Number(match[3]);
+  const date = new Date(Date.UTC(gregorianYear, gregorianMonth - 1, gregorianDay));
+  if (
+    date.getUTCFullYear() !== gregorianYear ||
+    date.getUTCMonth() !== gregorianMonth - 1 ||
+    date.getUTCDate() !== gregorianDay
+  ) return null;
+
+  // Arithmetic Gregorian-to-Jalali conversion; independent of ICU locale data,
+  // host language, default timezone, and digit shaping.
+  const gregorianMonthDays = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  let jalaliYear = 0;
+  let adjustedGregorianYear = gregorianYear;
+
+  if (gregorianYear > 1600) {
+    jalaliYear = 979;
+    adjustedGregorianYear -= 1600;
+  } else {
+    adjustedGregorianYear -= 621;
   }
+
+  const adjustedYearForLeap = gregorianMonth > 2
+    ? adjustedGregorianYear + 1
+    : adjustedGregorianYear;
+  let days = 365 * adjustedGregorianYear +
+    Math.floor((adjustedYearForLeap + 3) / 4) -
+    Math.floor((adjustedYearForLeap + 99) / 100) +
+    Math.floor((adjustedYearForLeap + 399) / 400) -
+    80 + gregorianDay + gregorianMonthDays[gregorianMonth - 1];
+
+  jalaliYear += 33 * Math.floor(days / 12053);
+  days %= 12053;
+  jalaliYear += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    jalaliYear += Math.floor((days - 1) / 365);
+  }
+
+  return jalaliYear >= 1200 && jalaliYear <= 1600 ? jalaliYear : null;
 }
 
 async function readJsonBody(request: Request, maxBytes = 128 * 1024): Promise<
