@@ -855,10 +855,10 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
     const baseBasis = mergedValue<string | null>("baseWageBasis", "base_wage_basis");
     const grossPay = mergedValue<number | null>("grossPayRialHundredths", "gross_pay_rial_hundredths");
     const netPay = mergedValue<number | null>("netPayRialHundredths", "net_pay_rial_hundredths");
-    const readObjectJson = (raw: unknown): Record<string, unknown> => {
-      if (typeof raw !== "string") return {};
+    const readObjectJson = (rawValue: unknown): Record<string, unknown> => {
+      if (typeof rawValue !== "string") return {};
       try {
-        const parsedJson: unknown = JSON.parse(raw);
+        const parsedJson: unknown = JSON.parse(rawValue);
         return parsedJson !== null && typeof parsedJson === "object" && !Array.isArray(parsedJson)
           ? parsedJson as Record<string, unknown>
           : {};
