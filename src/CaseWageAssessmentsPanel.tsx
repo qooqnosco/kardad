@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { WageAssessmentTimelineEditor } from "./WageAssessmentTimelineEditor";
+import type { WageAssessmentTrackResult } from "./data/wage-assessment-timeline";
 
 type CasePartyLink = {
   id: string;
@@ -36,6 +37,24 @@ type Readiness = {
 };
 
 type ReadinessState = { loading: boolean; result?: Readiness; error?: string };
+
+type CalculationTrack = "EMPLOYER_HANDBOOK" | "NATIONAL_SCHEME";
+type CalculationState = {
+  loading: boolean;
+  error?: string;
+  results?: Partial<Record<CalculationTrack, WageAssessmentTrackResult>>;
+  runIds?: Record<CalculationTrack, string>;
+  algorithmVersion?: string;
+  actualPaidBaselineComplete?: boolean;
+  status?: string;
+};
+type SavedCalculationRun = {
+  id: string;
+  calculation_track: CalculationTrack;
+  status: string;
+  result_snapshot_json: string | null;
+  created_at: string;
+};
 
 type EmploymentPeriod = {
   id: string;
@@ -177,6 +196,7 @@ export function CaseWageAssessmentsPanel({ caseId, parties, canWrite, readOnly }
   const [employmentDrafts, setEmploymentDrafts] = useState<Record<string, EmploymentDraft>>({});
   const [savingEmploymentByAssessment, setSavingEmploymentByAssessment] = useState<Record<string, boolean>>({});
   const [employmentFeedbackByAssessment, setEmploymentFeedbackByAssessment] = useState<Record<string, string>>({});
+  const [calculationByAssessment, setCalculationByAssessment] = useState<Record<string, CalculationState>>({});
 
   const workerOptions = Array.from(new Map<string, CasePartyLink>(
     parties.filter((party) => party.worker_id).map((party): [string, CasePartyLink] => [party.worker_id!, party]),
