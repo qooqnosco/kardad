@@ -134,6 +134,26 @@ export function wagePeriodContainsInterval(
     (period.period_end === null || period.period_end >= interval.period_end);
 }
 
+/** Return the Jalali year of an ISO Gregorian date using the Persian calendar. */
+export function getJalaliYearFromIsoDate(isoDate: string): number | null {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(isoDate)) return null;
+  const timestamp = Date.parse(`${isoDate}T12:00:00.000Z`);
+  if (!Number.isFinite(timestamp)) return null;
+  const date = new Date(timestamp);
+  if (date.toISOString().slice(0, 10) !== isoDate) return null;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", {
+      year: "numeric",
+      timeZone: "UTC",
+    }).formatToParts(date);
+    const yearPart = parts.find((part) => part.type === "year")?.value;
+    const year = Number(yearPart);
+    return Number.isInteger(year) && year >= 1200 && year <= 1600 ? year : null;
+  } catch {
+    return null;
+  }
+}
+
 async function readJsonBody(request: Request, maxBytes = 128 * 1024): Promise<
   { ok: true; body: unknown } | { ok: false; status: 400 | 413; error: string }
 > {
@@ -929,9 +949,20 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
       blockers.push("UNREVIEWED_SOCIAL_SECURITY_ROWS");
     }
 
+    const annualTrackProfiles = new Map<string, {
+      recordedGroup: number;
+      expertAssessedGroup: number;
+      sourceVersionId: string;
+    }>();
     for (const serviceRow of verifiedServiceRows) {
       if (!serviceRow.employment_period_id) {
         blockers.push(`SERVICE_PERIOD_NOT_LINKED_TO_EMPLOYMENT:${serviceRow.id}`);
+        continue;
+      }
+      const startJalaliYear = getJalaliYearFromIsoDate(serviceRow.period_start);
+      const endJalaliYear = getJalaliYearFromIsoDate(serviceRow.period_end);
+      if (startJalaliYear === null || endJalaliYear === null || endJalaliYear < startJalaliYear) {
+        blockers.push(`SERVICE_PERIOD_JALALI_YEAR_UNRESOLVED:${serviceRow.id}`);
         continue;
       }
       for (const track of ["EMPLOYER_HANDBOOK", "NATIONAL_SCHEME"] as const) {
@@ -945,6 +976,33 @@ export function registerCaseWageAssessmentRoutes(app: RouteApp): void {
         );
         if (matching.length !== 1) {
           blockers.push(`SERVICE_PERIOD_NOT_COVERED_BY_TRACK:${track}:${serviceRow.id}`);
+          continue;
+        }
+
+        const row = matching[0];
+        const sourceVersionId = String(
+          track === "EMPLOYER_HANDBOOK" ? row.handbook_version_id : row.national_scheme_version_id,
+        );
+        const recordedGroup = Number(row.recorded_group);
+        const expertAssessedGroup = Number(row.expert_assessed_group);
+        if (!sourceVersionId || sourceVersionId === "null" ||
+            !Number.isInteger(recordedGroup) || recordedGroup < 1 || recordedGroup > 20 ||
+            !Number.isInteger(expertAssessedGroup) || expertAssessedGroup < 1 || expertAssessedGroup > 20) {
+          continue;
+        }
+        for (let year = startJalaliYear; year <= endJalaliYear; year += 1) {
+          const key = `${track}:${year}`;
+          const profile = { recordedGroup, expertAssessedGroup, sourceVersionId };
+          const previous = annualTrackProfiles.get(key);
+          if (previous && (
+            previous.recordedGroup !== profile.recordedGroup ||
+            previous.expertAssessedGroup !== profile.expertAssessedGroup ||
+            previous.sourceVersionId !== profile.sourceVersionId
+          )) {
+            blockers.push(`INTRA_YEAR_TRACK_CHANGE:${track}:${year}`);
+          } else if (!previous) {
+            annualTrackProfiles.set(key, profile);
+          }
         }
       }
     }

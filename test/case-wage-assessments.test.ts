@@ -7,6 +7,7 @@ import {
   createWageServicePeriodSchema,
   wagePeriodsOverlap,
   wagePeriodContainsInterval,
+  getJalaliYearFromIsoDate,
 } from "../src/case-wage-assessments";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -152,5 +153,20 @@ describe("assessment timeline overlap detection", () => {
       { period_start: "2020-01-01", period_end: null },
       { period_start: "2022-01-01", period_end: "2022-12-31" },
     )).toBe(true);
+  });
+});
+
+
+describe("Jalali year resolution for the annual wage engine", () => {
+  it("resolves Gregorian dates on both sides of Nowruz to the correct Jalali year", () => {
+    expect(getJalaliYearFromIsoDate("2024-03-19")).toBe(1402);
+    expect(getJalaliYearFromIsoDate("2024-03-20")).toBe(1403);
+    expect(getJalaliYearFromIsoDate("2025-03-20")).toBe(1403);
+    expect(getJalaliYearFromIsoDate("2025-03-21")).toBe(1404);
+  });
+
+  it("rejects malformed or impossible ISO dates instead of guessing a Jalali year", () => {
+    expect(getJalaliYearFromIsoDate("2025-02-30")).toBeNull();
+    expect(getJalaliYearFromIsoDate("not-a-date")).toBeNull();
   });
 });
