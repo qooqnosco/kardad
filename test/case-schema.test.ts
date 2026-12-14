@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCaseSchema } from "../src/index";
+import { createCasePartySchema, createCaseSchema } from "../src/index";
 
 describe("case input date validation", () => {
   it("accepts valid ISO calendar dates, including leap days", () => {
@@ -45,5 +45,60 @@ describe("case input date validation", () => {
       dueDate: "2026-05-12",
     });
     expect(result.success).toBe(true);
+  });
+});
+
+describe("case party worker and employer linking", () => {
+  it("accepts creating a worker record from a person party with an optional birth date", () => {
+    const result = createCasePartySchema.safeParse({
+      partyType: "PERSON",
+      partyRole: "CLAIMANT",
+      displayName: "کارگر نمونه",
+      createWorkerRecord: true,
+      birthDate: "1985-04-12",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects selecting an existing worker and creating a new record at the same time", () => {
+    const result = createCasePartySchema.safeParse({
+      partyType: "PERSON",
+      partyRole: "CLAIMANT",
+      displayName: "کارگر نمونه",
+      workerId: "00000000-0000-4000-8000-000000000001",
+      createWorkerRecord: true,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a birth date when the party is not linked to a worker record", () => {
+    const result = createCasePartySchema.safeParse({
+      partyType: "PERSON",
+      partyRole: "CLAIMANT",
+      displayName: "شخص نمونه",
+      birthDate: "1985-04-12",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts creating an employer record from an organization party", () => {
+    const result = createCasePartySchema.safeParse({
+      partyType: "ORGANIZATION",
+      partyRole: "RESPONDENT",
+      displayName: "کارفرمای نمونه",
+      createEmployerRecord: true,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects choosing an existing employer and creating another employer record at once", () => {
+    const result = createCasePartySchema.safeParse({
+      partyType: "ORGANIZATION",
+      partyRole: "RESPONDENT",
+      displayName: "کارفرمای نمونه",
+      employerId: "00000000-0000-4000-8000-000000000002",
+      createEmployerRecord: true,
+    });
+    expect(result.success).toBe(false);
   });
 });

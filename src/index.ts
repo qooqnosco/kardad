@@ -61,13 +61,27 @@ export const createCasePartySchema = z.discriminatedUnion("partyType", [
     partyRole: z.enum(["CLAIMANT", "RESPONDENT", "THIRD_PARTY", "OTHER"]),
     displayName: z.string().trim().min(2).max(200),
     workerId: z.string().uuid().optional(),
-  }).strict(),
+    createWorkerRecord: z.boolean().optional(),
+    birthDate: z.iso.date().optional(),
+  }).strict().superRefine((input, ctx) => {
+    if (input.workerId && input.createWorkerRecord) {
+      ctx.addIssue({ code: "custom", message: "Choose an existing worker or create a new worker record, not both.", path: ["workerId"] });
+    }
+    if (input.birthDate && !input.createWorkerRecord) {
+      ctx.addIssue({ code: "custom", message: "Birth date can only be supplied when creating a worker record.", path: ["birthDate"] });
+    }
+  }),
   z.object({
     partyType: z.literal("ORGANIZATION"),
     partyRole: z.enum(["CLAIMANT", "RESPONDENT", "THIRD_PARTY", "OTHER"]),
     displayName: z.string().trim().min(2).max(200),
     employerId: z.string().uuid().optional(),
-  }).strict(),
+    createEmployerRecord: z.boolean().optional(),
+  }).strict().superRefine((input, ctx) => {
+    if (input.employerId && input.createEmployerRecord) {
+      ctx.addIssue({ code: "custom", message: "Choose an existing employer or create a new employer record, not both.", path: ["employerId"] });
+    }
+  }),
 ]);
 
 export const createInvitationSchema = z.object({
@@ -1544,44 +1558,80 @@ app.post("/api/cases/:caseId/parties", async (c) => {
   if (!parsed.success) return c.json({ error: "VALIDATION_FAILED" }, 422);
 
   const input = parsed.data;
-  if (input.partyType === "PERSON" && input.workerId) {
-    const worker = await c.env.DB.prepare("SELECT id FROM workers WHERE id = ? LIMIT 1")
-      .bind(input.workerId).first<{ id: string }>();
-    if (!worker) return c.json({ error: "LINKED_WORKER_NOT_FOUND" }, 422);
-  }
-  if (input.partyType === "ORGANIZATION" && input.employerId) {
-    const employer = await c.env.DB.prepare("SELECT id FROM employers WHERE id = ? LIMIT 1")
-      .bind(input.employerId).first<{ id: string }>();
-    if (!employer) return c.json({ error: "LINKED_EMPLOYER_NOT_FOUND" }, 422);
+  let workerId: string | null = null;
+  let employerId: string | null = null;
+  let createWorker = false;
+  let createEmployer = false;
+
+  if (input.partyType === "PERSON") {
+    if (input.workerId) {
+      const worker = await c.env.DB.prepare("SELECT id FROM workers WHERE id = ? LIMIT 1")
+        .bind(input.workerId).first<{ id: string }>();
+      if (!worker) return c.json({ error: "LINKED_WORKER_NOT_FOUND" }, 422);
+      workerId = worker.id;
+    } else if (input.createWorkerRecord) {
+      workerId = crypto.randomUUID();
+      createWorker = true;
+    }
+  } else {
+    if (input.employerId) {
+      const employer = await c.env.DB.prepare("SELECT id FROM employers WHERE id = ? LIMIT 1")
+        .bind(input.employerId).first<{ id: string }>();
+      if (!employer) return c.json({ error: "LINKED_EMPLOYER_NOT_FOUND" }, 422);
+      employerId = employer.id;
+    } else if (input.createEmployerRecord) {
+      const existing = await c.env.DB.prepare(
+        "SELECT id FROM employers WHERE lower(trim(legal_name)) = lower(trim(?)) LIMIT 1",
+      ).bind(input.displayName).first<{ id: string }>();
+      if (existing) {
+        employerId = existing.id;
+      } else {
+        employerId = crypto.randomUUID();
+        createEmployer = true;
+      }
+    }
   }
 
   const partyId = crypto.randomUUID();
   const now = new Date().toISOString();
-  const workerId = input.partyType === "PERSON" ? input.workerId ?? null : null;
-  const employerId = input.partyType === "ORGANIZATION" ? input.employerId ?? null : null;
+  const statements = [];
+  if (createWorker && workerId && input.partyType === "PERSON") {
+    statements.push(c.env.DB.prepare(
+      "INSERT INTO workers (id, full_name, birth_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+    ).bind(workerId, input.displayName, input.birthDate ?? null, now, now));
+  }
+  if (createEmployer && employerId && input.partyType === "ORGANIZATION") {
+    statements.push(c.env.DB.prepare(
+      "INSERT INTO employers (id, legal_name, status, created_at, updated_at) VALUES (?, ?, 'ACTIVE', ?, ?)",
+    ).bind(employerId, input.displayName, now, now));
+  }
+  statements.push(c.env.DB.prepare(
+    `INSERT INTO case_parties
+     (id, case_id, party_type, party_role, display_name, national_id_encrypted, worker_id, employer_id, created_at)
+     VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+  ).bind(partyId, caseId, input.partyType, input.partyRole, input.displayName, workerId, employerId, now));
+  if (workerId) {
+    const workerPartyRole = input.partyRole === "CLAIMANT" ? "CLAIMANT" : "OTHER";
+    statements.push(c.env.DB.prepare(
+      `INSERT INTO case_workers (case_id, worker_id, party_role)
+       VALUES (?, ?, ?)
+       ON CONFLICT(case_id, worker_id) DO UPDATE SET party_role = excluded.party_role`,
+    ).bind(caseId, workerId, workerPartyRole));
+  }
+  statements.push(c.env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_PARTY_CREATED', 'CASE_PARTY', ?, ?, ?, ?)",
+  ).bind(
+    crypto.randomUUID(), user.id, partyId,
+    JSON.stringify({ caseId, partyType: input.partyType, partyRole: input.partyRole, workerId, employerId, createdWorker: createWorker, createdEmployer: createEmployer }),
+    c.get("requestId"), now,
+  ));
   try {
-    await c.env.DB.batch([
-      c.env.DB.prepare(
-        `INSERT INTO case_parties
-         (id, case_id, party_type, party_role, display_name, national_id_encrypted, worker_id, employer_id, created_at)
-         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-      ).bind(partyId, caseId, input.partyType, input.partyRole, input.displayName, workerId, employerId, now),
-      c.env.DB.prepare(
-        "INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, change_summary_json, request_id, created_at) VALUES (?, ?, 'CASE_PARTY_CREATED', 'CASE_PARTY', ?, ?, ?, ?)",
-      ).bind(
-        crypto.randomUUID(),
-        user.id,
-        partyId,
-        JSON.stringify({ caseId, partyType: input.partyType, partyRole: input.partyRole }),
-        c.get("requestId"),
-        now,
-      ),
-    ]);
+    await c.env.DB.batch(statements);
   } catch {
     return c.json({ error: "CASE_PARTY_CREATION_FAILED" }, 409);
   }
 
-  return c.json({ partyId }, 201);
+  return c.json({ partyId, workerId, employerId, createdWorker: createWorker, createdEmployer: createEmployer }, 201);
 });
 
 app.post("/api/cases/:caseId/questions", async (c) => {
